@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -274,39 +275,43 @@ fun BattleScreen(
     }
     val dragArenaPos: Offset? = dragRootPos?.let { rootToArena(it) }
 
-    // Push telemetry JSON into Phaser 3 scene at 60 FPS
-    LaunchedEffect(phaserReady, state, activePreviewCardId, dragArenaPos) {
+    // Send at most 30 snapshots per second. Phaser independently draws at display refresh rate.
+    // Backpressure: don't enqueue a new WebView evaluation before the previous one completes.
+    val latestPreview by rememberUpdatedState(activePreviewCardId)
+    val latestDrag by rememberUpdatedState(dragArenaPos)
+    LaunchedEffect(phaserReady, webViewRef, engine, progress) {
         val wv = webViewRef ?: return@LaunchedEffect
         if (!phaserReady) return@LaunchedEffect
-        val dragValid = if (activePreviewCardId != null && dragArenaPos != null) {
-            engine.canPlayerDeployAt(activePreviewCardId, dragArenaPos.x, dragArenaPos.y)
-        } else false
-        val jsonPayload = serializeBattleStateToPhaserJson(
-            state = state,
-            previewCardId = activePreviewCardId,
-            dragArenaPos = dragArenaPos,
-            dragValid = dragValid,
-            progress = progress
-        )
-        val quoted = JSONObject.quote(jsonPayload)
-        wv.evaluateJavascript("window.FiberArena && window.FiberArena.updateState($quoted);", null)
+        var waitingForJs = false
+        var lastSentAt = 0L
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!waitingForJs && now - lastSentAt >= 33L) {
+                val preview = latestPreview
+                val drag = latestDrag
+                val valid = preview != null && drag != null && engine.canPlayerDeployAt(preview, drag.x, drag.y)
+                val jsonPayload = serializeBattleStateToPhaserJson(
+                    state = engine.state.value, previewCardId = preview,
+                    dragArenaPos = drag, dragValid = valid, progress = progress
+                )
+                val quoted = JSONObject.quote(jsonPayload)
+                waitingForJs = true
+                lastSentAt = now
+                wv.evaluateJavascript("window.FiberArena && window.FiberArena.updateState($quoted);") {
+                    waitingForJs = false
+                }
+            }
+            delay(16L)
+        }
     }
 
-    val shakeX = if (state.screenShakeIntensity > 0f) {
-        sin(state.fiberPulsePhase * 90f) * state.screenShakeIntensity * 14f
-    } else 0f
-    val shakeY = if (state.screenShakeIntensity > 0f) {
-        cos(state.fiberPulsePhase * 110f) * state.screenShakeIntensity * 11f
-    } else 0f
+    // Do not move the entire Android UI or its drag coordinates on every explosion.
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0E1428))
-            .graphicsLayer {
-                translationX = shakeX
-                translationY = shakeY
-            }
+            .graphicsLayer { clip = true }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             BattleTopHud(
@@ -1184,7 +1189,7 @@ private fun AssetDiagnosticsModal(
                     L10n.t(lang, "Арена", "Arena") + ": " + (if (report.environmentRedrawn) "OK" else "LEGACY") + " • VFX: " +
                     (if (report.effectsRedrawn) "OK" else "LEGACY"),
                 fontSize = 11.sp,
-                color = if (report.premiumCardArt == 125 && report.environmentRedrawn && report.effectsRedrawn) GreenBright else GoldBright,
+                color = if (report.premiumCardArt == CardCatalog.allCards.size && report.environmentRedrawn && report.effectsRedrawn) GreenBright else GoldBright,
                 maxLines = 3,
                 strokeWidthPx = 2.5f
             )
