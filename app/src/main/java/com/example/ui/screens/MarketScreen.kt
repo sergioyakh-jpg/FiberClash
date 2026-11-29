@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.example.model.*
 import com.example.ui.art.CardArtworkCanvas
 import com.example.ui.components.CartoonText
@@ -36,6 +37,7 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
     var source by remember { mutableStateOf<CardId?>(null) }
     val card=CardCatalog.get(selection)
     val cp=progress.cards[selection]
+    val visible=remember(query,lang){CardCatalog.allCards.filter{it.localizedName(lang).contains(query,true)||it.shortName.contains(query,true)}.sortedByDescending{it.id==CardId.RICK_MORTY}}
     val accent=Color(0xFF6DDAFF)
     fun title(t: MarketTab)=when(t) {
         MarketTab.CARDS->L10n.t(lang,"Карты","Carte")
@@ -65,6 +67,7 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
         }
         key(tab) {
         val scroll=rememberLazyListState()
+        val scope=rememberCoroutineScope()
         LazyColumn(state=scroll,modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),
             contentPadding=PaddingValues(top=4.dp,bottom=18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item("notice") { Text(L10n.t(lang,"Только игровая валюта • без реальных платежей","Solo valuta di gioco • nessun pagamento reale"),color=Color(0xFFAAC2D4),fontSize=11.sp) }
@@ -73,7 +76,7 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
                 OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,label={Text(L10n.t(lang,"Найти карту","Cerca carta"))},modifier=Modifier.fillMaxWidth())
             }
             item("picker") {
-                val visible=remember(query,lang){CardCatalog.allCards.filter{it.localizedName(lang).contains(query,true)||it.shortName.contains(query,true)}.sortedByDescending{it.id==CardId.RICK_MORTY}}
+                
                 var expanded by remember { mutableStateOf(false) }
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()) {
@@ -146,11 +149,11 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
                     }
                 }
         } else {
-            val visible=remember(query,lang){CardCatalog.allCards.filter{it.localizedName(lang).contains(query,true)||it.shortName.contains(query,true)}.sortedByDescending{it.id==CardId.RICK_MORTY}}
+            
             item("catalog_title") { Text(L10n.t(lang,"Каталог карт","Catalogo carte"),color=accent,fontSize=14.sp) }
                 items(visible,key={it.id.name}) { item ->
                     val itemProgress=progress.cards[item.id]
-                    TextButton(onClick={selection=item.id},modifier=Modifier.fillMaxWidth().background(if(selection==item.id)Color(0xFF234A64)else Color(0xFF132437),RoundedCornerShape(10.dp))) {
+                    TextButton(onClick={selection=item.id;scope.launch{scroll.animateScrollToItem(0)}},modifier=Modifier.fillMaxWidth().background(if(selection==item.id)Color(0xFF234A64)else Color(0xFF132437),RoundedCornerShape(10.dp))) {
                         Box(Modifier.size(38.dp,46.dp).clip(RoundedCornerShape(5.dp))) { CardArtworkCanvas(item.id) }
                         Column(Modifier.weight(1f).padding(start=9.dp)) {
                             Text(item.localizedName(lang),color=Color.White,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
