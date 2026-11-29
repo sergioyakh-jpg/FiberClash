@@ -1257,7 +1257,10 @@
         const py = groundY - elev;
         const dirInfo = this.resolveDirection(dx, dy, u.facingUp);
         // A direction stays latched while standing; repeated snapshots must not alternate flip states.
-        const speedSq = moving ? (prev.speed > 2.45 ? 0.01 : 0.001) : 0;
+        // Hysteresis prevents run/walk flicker when a network packet arrives late.
+        if(prev.speed>3.1)prev.running=true;
+        else if(prev.speed<2.1)prev.running=false;
+        const speedSq=moving?(prev.running?.01:.001):0;
         let fsmState = this.resolveAnimState(u, speedSq);
         const cfg = UNIT_SPRITE_CONFIG[u.cardId];
         const profile=unitDimensions(u.cardId,!!u.isBuilding,!!u.isFlying,!!u.isBoss);
@@ -1325,13 +1328,13 @@
 
         const baseScale=visual.scale;
         if(moving)node.gaitDistance+=Math.min(.4,traveled);
-        if ((u.attackRecoil || 0) > (node.lastRecoil || 0) + 0.035 && !(u.heroWindup > 0)) {
+        if ((u.attackRecoil || 0) > 0 && ((node.lastRecoil || 0)<=0 || u.attackRecoil>(node.lastRecoil||0)+.025) && !(u.heroWindup > 0)) {
           node.attackVisualStart = nowSec;
         }
         node.lastRecoil = u.attackRecoil || 0;
         if(u.freeze<=0&&u.stun<=0&&u.heroWindup<=0&&nowSec-node.attackVisualStart<.30)fsmState="ATTACK";
-        if (u.heroWindup > 0 && node.lastWindup <= 0) node.attackVisualStart = nowSec;
-        node.lastWindup = u.heroWindup || -1;
+        if (node.lastWindup > 0 && u.heroWindup <= 0 && u.attackRecoil > 0) node.attackVisualStart=nowSec;
+        node.lastWindup=Number.isFinite(u.heroWindup)?u.heroWindup:-1;
         node.stride += this.renderDeltaMs * 0.001 * (moving ? Math.max(5, Math.min(15, prev.speed * 3.2)) : 3.4);
         node.lastBaseScale = baseScale;
         const ringScale=sx*profile.w*.78/36;
