@@ -11,6 +11,7 @@ import com.example.model.CardCatalog
 import com.example.model.CardDefinition
 import com.example.model.CardId
 import com.example.model.CardType
+import com.example.model.CardMod
 import com.example.model.ChaosModifierCatalog
 import com.example.model.ChaosModifierId
 import com.example.model.ChaosRuleVariant
@@ -1286,12 +1287,13 @@ class BattleEngine(
                 if (nextSpawnT <= 0f) {
                     val spawnDef = CardCatalog.get(u.periodicSpawnId)
                     val offsetDir = if (u.team == Team.PLAYER) -0.9f else 0.9f
-                    repeat(2) { k ->
-                        val sx = (u.x + (k - 0.5f) * 1.1f).coerceIn(1.0f, ARENA_WIDTH - 1.0f)
+                    val count = if (u.cardId == CardId.RICK_MORTY) 3 else 2
+                    repeat(count) { k ->
+                        val sx = (u.x + (k - (count - 1) / 2f) * 1.1f).coerceIn(1.0f, ARENA_WIDTH - 1.0f)
                         val sy = (u.y + offsetDir).coerceIn(1.5f, ARENA_HEIGHT - 1.5f)
                         newlySpawnedUnits.add(buildUnit(spawnDef, u.team, u.level, sx, sy, if (isPlayerUnit) chaosMods else emptySet()))
                     }
-                    vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 1.5f, RingColorKind.ATTENUATION_PURPLE, L10n.t(lang, "ПРИЗЫВ!", "RINFORZI!")))
+                    vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 1.8f, if (u.cardId == CardId.RICK_MORTY) RingColorKind.POISON_GREEN else RingColorKind.ATTENUATION_PURPLE, if (u.cardId == CardId.RICK_MORTY) "BRUCE PORTAL!" else L10n.t(lang, "ПРИЗЫВ!", "RINFORZI!")))
                     u = u.copy(periodicSpawnTimerSec = u.periodicSpawnIntervalSec)
                 } else {
                     u = u.copy(periodicSpawnTimerSec = nextSpawnT)
@@ -1362,6 +1364,13 @@ class BattleEngine(
                     }
 
                     when (u.cardId) {
+                        CardId.RICK_MORTY -> {
+                            vfxList.add(LaserBeamVfx(nextVfxId++, u.x-0.18f, u.y, targetX, targetY, isElectricArc = true, isPlayer = u.team == Team.PLAYER))
+                            vfxList.add(RingExplosionVfx(nextVfxId++, targetX, targetY, u.splashRadius, RingColorKind.POISON_GREEN, "PORTAL!"))
+                            emitParticles(vfxList, targetX, targetY, ParticleKind.ELECTRIC_SPARK, 8, 3f)
+                            nextShake = max(nextShake, 0.42f)
+                            soundEngine.play(SoundId.WELDER_ARC)
+                        }
                         CardId.ROMA_DEATH_SPLICER -> {
                             vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.splashRadius, RingColorKind.OTDR_CYAN, "DEATH SPLICE!", durationSec = 0.85f))
                             emitExplosionBurst(vfxList, u.x, u.y, small = false)
@@ -1595,7 +1604,7 @@ class BattleEngine(
                 if (u.deathSpawnId != null && u.deathSpawnCount > 0) {
                     val spawnDef = CardCatalog.get(u.deathSpawnId)
                     for (k in 0 until u.deathSpawnCount) {
-                        val offsetX = if (k == 0) -0.85f else 0.85f
+                        val offsetX = (k - (u.deathSpawnCount - 1) / 2f) * 1.15f
                         newlySpawnedUnits.add(
                             buildUnit(spawnDef, u.team, u.level, (u.x + offsetX).coerceIn(1f, ARENA_WIDTH - 1f), u.y, if (u.team == Team.PLAYER) chaosMods else emptySet())
                         )
@@ -2581,6 +2590,15 @@ class BattleEngine(
             }
         }
 
+        // Purchased gameplay mods are limited to solo missions; multiplayer remains deterministic.
+        if (isPlayer && mode == BattleMode.MISSION && !isOnlineCoop && coopLobbyId == null && duelOpponentNameOverride == null) {
+            when (progress.cards[def.id]?.activeMod) {
+                CardMod.ARMOR -> hpMult *= 1.12f
+                CardMod.TURBO -> speedMult *= 1.10f
+                CardMod.POWER -> dmgMult *= 1.08f
+                null -> Unit
+            }
+        }
         val hp = (def.scaledHp(level) * hpMult).toInt()
         val dmg = (def.scaledDamage(level) * dmgMult).toInt()
         val shield = (def.scaledShieldHp(level) * heroSynergyMult).toInt() + extraShield
@@ -2618,7 +2636,7 @@ class BattleEngine(
             deathExplosionRadius = deathExpRad,
             periodicSpawnId = def.periodicSpawnId,
             periodicSpawnIntervalSec = def.periodicSpawnIntervalSec,
-            periodicSpawnTimerSec = if (def.periodicSpawnIntervalSec > 0f) 2.2f else 0f
+            periodicSpawnTimerSec = if (def.id == CardId.RICK_MORTY) 9f else if (def.periodicSpawnIntervalSec > 0f) 2.2f else 0f
         )
     }
 
