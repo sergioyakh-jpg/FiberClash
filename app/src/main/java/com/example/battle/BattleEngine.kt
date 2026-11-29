@@ -1353,7 +1353,7 @@ class BattleEngine(
                     val dealt = (u.damage * dmgMult).toInt()
                     val isCrit = dmgMult > 1f
 
-                    if (u.cardId == CardId.BRUCE && dmgMult > 1f && u.stunDurationOnDashSec > 0f) {
+                    if ((u.cardId == CardId.BRUCE || u.cardId == CardId.VADIK_THUNDER_RIDER) && dmgMult > 1f && u.stunDurationOnDashSec > 0f) {
                         vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 1.9f, RingColorKind.BRUCE_BARK_GOLD, L10n.t(lang, "ГАВ!", "BAU!")))
                         if (u.team == Team.PLAYER) {
                             soundEngine.play(SoundId.BRUCE_BARK)
@@ -1446,7 +1446,7 @@ class BattleEngine(
                             }
                         } else {
                             val victim = unitsList[enemyUnitIdx]
-                            val stunExtra = if ((u.cardId == CardId.BRUCE || u.cardId == CardId.SHIELD_NIKO || u.cardId == CardId.ELECTRO_WIZARD_TECH) &&
+                            val stunExtra = if ((u.cardId == CardId.BRUCE || u.cardId == CardId.VADIK_THUNDER_RIDER || u.cardId == CardId.SHIELD_NIKO || u.cardId == CardId.ELECTRO_WIZARD_TECH) &&
                                 (dmgMult > 1f || u.cardId == CardId.ELECTRO_WIZARD_TECH)
                             ) u.stunDurationOnDashSec else 0f
                             unitsList[enemyUnitIdx] = applyDamageToUnit(victim, dealt).copy(
@@ -1457,6 +1457,16 @@ class BattleEngine(
                             spawnHitFeedback(victim.x, victim.y, victim.isBiological, dealt, isCrit, vfxList, decalsList)
                         }
                     } else if (enemyTowerIdx != null) {
+                        if (u.cardId == CardId.ROMA_DEATH_SPLICER) {
+                            for (j in unitsList.indices) {
+                                val cand = unitsList[j]
+                                if (cand.team == enemyTeam && cand.hp > 0 && hypot(cand.x-u.x, cand.y-u.y) <= u.splashRadius) {
+                                    unitsList[j] = applyDamageToUnit(cand, dealt).copy(hitFlashSec = 0.14f)
+                                    totalDealtThisStrike += dealt
+                                    spawnHitFeedback(cand.x, cand.y, cand.isBiological, dealt, isCrit, vfxList, decalsList)
+                                }
+                            }
+                        }
                         val tower = towersList[enemyTowerIdx]
                         val towerDealt = if (isPlayerUnit) (dealt * towerDmgMultPlayer).toInt() else dealt
                         val newHp = (tower.hp - towerDealt).coerceAtLeast(0)
@@ -1539,9 +1549,13 @@ class BattleEngine(
         }
 
         // Handle unit deaths: Blood/Explosion bursts + Death Explosion + Death-Spawn + Chaos Rebirth
-        val survivingUnits = mutableListOf<ActiveUnit>()
-        for (u in unitsList) {
-            if (u.hp <= 0) {
+        val processedDeaths = mutableSetOf<Int>()
+        while (true) {
+            val deathIndex = unitsList.indexOfFirst { it.hp <= 0 && it.uid !in processedDeaths }
+            if (deathIndex < 0) break
+            val u = unitsList[deathIndex]
+            processedDeaths.add(u.uid)
+            run {
                 if (u.isBiological) {
                     emitParticles(vfxList, u.x, u.y, ParticleKind.BLOOD_DROP, 14, 4.5f)
                     if (decalsList.size < 45) {
@@ -1595,10 +1609,9 @@ class BattleEngine(
                     )
                     vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 1.3f, RingColorKind.CHAOS_VIOLET, "REBIRTH!"))
                 }
-            } else {
-                survivingUnits.add(u)
             }
         }
+        val survivingUnits = unitsList.filter { it.hp > 0 }.toMutableList()
         survivingUnits.addAll(newlySpawnedUnits)
 
         // Tower Attacks (skip if frozen!)
