@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.LocalTextStyle
@@ -458,6 +459,7 @@ fun BottomNavBar(
                     verticalArrangement = Arrangement.Center
                 ) {
                     val icon = when (tab) {
+                        BottomTab.SHOP -> Icons.Filled.ShoppingCart
                         BottomTab.WAREHOUSE -> Icons.Filled.Inventory2
                         BottomTab.COLLECTION -> Icons.Filled.Style
                         BottomTab.BATTLE -> Icons.Filled.Shield
@@ -553,7 +555,7 @@ fun FiberCardTile(
     isSelected: Boolean = false,
     language: AppLanguage = AppLanguage.RU
 ) {
-    val frameColors = when (card.rarity) {
+    val frameColors = progress.activeSkin?.let { listOf(Color(0xFF101A2D), Color(it.tint), Color(0xFFEAF7FF), Color(it.tint)) } ?: when (card.rarity) {
         CardRarity.COMMON -> listOf(Color(0xFFCBD5E1), RarityCommonFrame)
         CardRarity.RARE -> listOf(Color(0xFFFDBA74), RarityRareFrame)
         CardRarity.EPIC -> listOf(Color(0xFFD8B4FE), RarityEpicFrame)
@@ -594,6 +596,9 @@ fun FiberCardTile(
                     .border(1.dp, Color(0xFF0F172A), RoundedCornerShape(6.dp))
             ) {
                 CardArtworkCanvas(cardId = card.id)
+                if (progress.activeSkin != null) {
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(progress.activeSkin.tint).copy(alpha=.20f),Color.Transparent,Color(progress.activeSkin.tint).copy(alpha=.16f)))))
+                }
 
                 if (!progress.unlocked) {
                     Box(
