@@ -197,7 +197,7 @@
 
     preload() {
       this.load.on("loaderror", (file) => {
-        assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
+        if (!String(file.key).includes("legendary_premium")) assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
       });
 
       this.load.image("arena_bg", "env/arena_isometric_ftth.jpg");
@@ -205,6 +205,8 @@
         this.load.atlas(spec.key, spec.img, spec.json);
       }
       this.load.json("asset_manifest", "asset_manifest.json");
+      // Optional original high-resolution artwork pack. Runtime composites remain a safe fallback.
+      this.load.atlas("legendary_premium", "sprites/legendary_premium.png", "sprites/legendary_premium.json");
     }
 
     create() {
@@ -228,6 +230,27 @@
     }
 
     createLegendaryAtlas() {
+      const keys = ["VADIK_THUNDER_RIDER","ROMA_DEATH_SPLICER","VADIK_CRIMSON_PANDA","LESHA_PINK_PHANTOM"];
+      const prefixes = ["rider","roma","panda","lesha"];
+      if(this.textures.exists("legendary_premium")){
+        const premium=this.textures.get("legendary_premium");
+        const valid=prefixes.every(p=>Array.from({length:8},(_,i)=>p+"_"+i).every(f=>premium.has(f)));
+        if(valid){
+          keys.forEach((id,i)=>{
+            const p=prefixes[i],cfg=UNIT_SPRITE_CONFIG[id];
+            cfg.atlas="legendary_premium";
+            cfg.frameFactor=160/256;
+            cfg.originY=0.945;
+            cfg.states={
+              IDLE:[p+"_0",p+"_1"],WALK:[p+"_2",p+"_3",p+"_4",p+"_5"],
+              RUN:[p+"_2",p+"_3",p+"_4",p+"_5"],ATTACK:[p+"_6",p+"_6",p+"_6"],
+              DAMAGE:[p+"_7",p+"_0"],SPECIAL:[p+"_6",p+"_6"],DEATH:[p+"_7"]
+            };
+          });
+          assetDiagnostics.loadedAtlases.push("legendary_premium");
+          return;
+        }
+      }
       const tex = this.textures.createCanvas("legendary_runtime", 1280, 640);
       if (!tex) return;
       const ctx = tex.context;
@@ -898,7 +921,7 @@
 
           if (cfg && this.textures.exists(cfg.atlas)) {
             const firstFrame = cfg.states.IDLE[0];
-            sprite = this.add.sprite(px, py, cfg.atlas, firstFrame).setOrigin(0.5, 0.86);
+            sprite = this.add.sprite(px, py, cfg.atlas, firstFrame).setOrigin(0.5, cfg.originY || 0.86);
           } else {
             if (!assetDiagnostics.missingCardIdsObserved.has(u.cardId)) {
               assetDiagnostics.missingCardIdsObserved.add(u.cardId);
@@ -1013,7 +1036,7 @@
 
           node.sprite
             .setPosition(px + xJitter, py + yDropOffset)
-            .setScale(sxScale, syScale)
+            .setScale(sxScale * (cfg.frameFactor || 1), syScale * (cfg.frameFactor || 1))
             .setAngle(tiltDeg)
             .setDepth(depth)
             .setFlipX(dirInfo.flipX);
@@ -1069,6 +1092,8 @@
           }
           if (node.sprite) {
             const deadSprite = node.sprite;
+            const deathAnim = `${node.cardId}_DEATH`;
+            if (this.anims.exists(deathAnim)) deadSprite.play(deathAnim, true);
             if (Math.random() < 0.5) {
               // Cartoon pancake flatten
               this.tweens.add({
