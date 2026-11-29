@@ -80,6 +80,7 @@
         DEATH: ["bruce_death", "bruce_hit"]
       }
     },
+    RICK_MORTY: { atlas: "portal_duo", scale: 0.64, frameFactor: 160/192, originY: 0.94, states: states8("duo") },
     VADIK_THUNDER_RIDER: { atlas: "legendary_runtime", scale: 0.53, states: states8("rider") },
     ROMA_DEATH_SPLICER: { atlas: "legendary_runtime", scale: 0.51, states: states8("roma") },
     VADIK_CRIMSON_PANDA: { atlas: "legendary_runtime", scale: 0.56, states: states8("panda") },
@@ -217,6 +218,7 @@
       });
 
       this.load.image("arena_bg", "env/arena_isometric_ftth.jpg");
+      this.load.svg("portal_duo", "sprites/portal_duo.svg", {width:1536,height:192});
       for (const spec of ATLAS_SPECS) {
         this.load.atlas(spec.key, spec.img, spec.json);
       }
@@ -245,6 +247,12 @@
 
       this.createLegendaryAtlas();
       this.applyCoreRedraw();
+      if(this.textures.exists("portal_duo")) {
+        const tex=this.textures.get("portal_duo");
+        for(let i=0;i<8;i++) if(!tex.has("duo_"+i)) tex.add("duo_"+i,0,i*192,0,192,192);
+        premiumArt.set("RICK_MORTY",{atlas:"portal_duo",prefix:"duo"});
+        assetDiagnostics.loadedAtlases.push("portal_duo");
+      }
       this.applyCompleteRedraw();
       this.selectEnvironment();
       this.registerCharacterAnimations();
@@ -535,6 +543,8 @@
       this.vfxMotion = new Map();
       this.lastRenderWidth = 0;
       this.lastRenderHeight = 0;
+      this.debris = [];
+      this.seenImpactIds = new Set();
     }
 
     create() {
@@ -695,6 +705,7 @@
       this.syncUnits(state.units || [], sx, sy, unitPx);
       this.syncSpellZones(state.spellZones || [], sx, sy, unitPx);
       this.syncVfx(state.vfx || [], sx, sy, unitPx);
+      this.renderDebris(this.renderDeltaMs * .001);
       const pulseTime = ((state.fiberPulsePhase || 0) + Math.min(0.10, Math.max(0, time - this.lastStateTime) * 0.00035)) % 1;
       this.fiberPulses.forEach((p, i) => {
         const f = (pulseTime + i * 0.25) % 1;
@@ -837,6 +848,7 @@
           if (t.destroyed) {
             node.sprite.setTint(0x334155).setAlpha(0.35);
             if (!node.wasDestroyed && this.anims.exists("vfx_fire")) {
+              this.emitDebris(px,py,0xffbb67,26,unitPx);
               this.spawnOneShotVfx("vfx_fire", px, py - 10, 1.4);
             }
           } else if (t.hitFlash > 0) {
@@ -1167,7 +1179,15 @@
         const shadowScale = (u.isFlying || u.jumpProgress >= 0) ? 0.72 : 1.0;
         node.shadow.setPosition(px + 3, groundY + 5).setScale(shadowScale * ringScale * 1.15, shadowScale * ringScale * 0.85).setAlpha(u.isFlying ? 0.28 : 0.52).setDepth(depth - 2);
         node.softShadow.setPosition(px+3,groundY+7).setScale(ringScale*1.24,ringScale*0.9).setAlpha(u.isFlying?0.10:0.21).setDepth(depth-4);
-        node.aura.setPosition(px,groundY+3).setScale(ringScale*1.05).setAlpha(u.haste>0?0.24:0.08).setDepth(depth-3);
+        const skinColor={GOLD:0xffcf61,STORM:0x52dfff,VOID:0xcc83ff}[u.premiumSkin];
+        node.aura.setFillStyle(skinColor || (u.team==="PLAYER"?0x1ba9f1:0xe94e6d));
+        node.aura.setPosition(px,groundY+3).setScale(ringScale*(skinColor?1.27:1.05)).setAlpha(skinColor?.24+.07*Math.sin(nowSec*5+u.uid):u.haste>0?.24:.08).setDepth(depth-3);
+        if(skinColor){
+          node.teamBadge.setStrokeStyle(2.4,skinColor,.9);
+          if(moving && nowSec-(node.lastTrail||-10)>.10) {
+            node.lastTrail=nowSec;this.emitDebris(px,groundY,skinColor,1,unitPx*.55);
+          }
+        }
         node.teamBadge.setPosition(px, groundY + 4).setScale(ringScale).setDepth(depth - 1).setAlpha(0.65);
         node.lastX = px;
         node.lastY = py;
@@ -1290,6 +1310,7 @@
             node.sprite.clearTint().setTint(0x8ddaff).setAlpha(0.75);
           } else {
             node.sprite.clearTint().setAlpha(1);
+            if(skinColor) node.sprite.setTint(u.premiumSkin==="GOLD"?0xffe6ad:u.premiumSkin==="STORM"?0xc2f4ff:0xe9c9ff);
           }
         } else if (node.missingBox) {
           node.missingBox.setPosition(px, py - 10).setDepth(depth);
@@ -1487,6 +1508,10 @@
           const radius=Math.max(5,(v.maxRadius||2)*unitPx*(0.12+0.88*(1-Math.pow(1-p,2.4))));
           const a=(1-p)*(1-p);
           // Distinct hot flash and slower shockwave: layered additive effects without modifying hit detection.
+          if(!this.seenImpactIds.has(v.id)){
+            this.seenImpactIds.add(v.id);
+            this.emitDebris(px,py,col,Math.min(18,Math.max(5,Math.round((v.maxRadius||2)*4))),unitPx);
+          }
           if(p<0.24){
             const flash=(1-p/0.24);
             this.impactGfx.fillStyle(col,flash*0.32); this.impactGfx.fillEllipse(px,py,radius*1.65,radius*1.08);
@@ -1570,6 +1595,7 @@
       }
 
       for (const id of this.vfxMotion.keys()) if (!liveIds.has(id)) this.vfxMotion.delete(id);
+      for (const id of this.seenImpactIds) if (!liveIds.has(id)) this.seenImpactIds.delete(id);
       for (const [id, node] of this.vfxNodes.entries()) {
         if (!seen.has(id)) {
           node.obj?.destroy();
@@ -1577,6 +1603,33 @@
           this.vfxNodes.delete(id);
         }
       }
+    }
+
+    // Cosmetic ballistic particles: gravity, drag and one ground rebound.
+    // Simulation coordinates, collision and damage remain authoritative in Kotlin.
+    emitDebris(x,y,color,count,unitPx) {
+      if(!this.debris) return;
+      for(let i=0;i<count && this.debris.length<160;i++){
+        const angle=Math.random()*Math.PI*2, speed=unitPx*(1.4+Math.random()*2.6);
+        this.debris.push({x,y,z:unitPx*.15,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed*.55,
+          vz:unitPx*(2+Math.random()*4),g:unitPx*16,color,life:.45+Math.random()*.42,age:0,bounced:false,size:1.4+Math.random()*2});
+      }
+    }
+    renderDebris(dt) {
+      if(!this.impactGfx) return;
+      const out=[];
+      for(const d of this.debris){
+        d.age+=dt;if(d.age>=d.life)continue;
+        d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;d.vz-=d.g*dt;
+        const drag=Math.exp(-dt*2);d.vx*=drag;d.vy*=drag;
+        if(d.z<0){d.z=0;d.vz=d.bounced?0:Math.abs(d.vz)*.27;d.bounced=true;}
+        const a=Math.max(0,1-d.age/d.life),y=d.y-d.z;
+        this.impactGfx.fillStyle(0x000000,a*.18);this.impactGfx.fillEllipse(d.x,d.y,d.size*2,d.size*.7);
+        this.impactGfx.lineStyle(d.size,d.color,a*.6);this.impactGfx.lineBetween(d.x,y,d.x-d.vx*.028,y+(d.vz-d.vy)*.028);
+        this.impactGfx.fillStyle(0xfff5dc,a*.85);this.impactGfx.fillCircle(d.x,y,d.size*.52);
+        out.push(d);
+      }
+      this.debris=out;
     }
 
     spawnOneShotVfx(animKey, x, y, scale) {

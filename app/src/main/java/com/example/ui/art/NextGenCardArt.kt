@@ -182,6 +182,15 @@ internal object NextGenCardArt {
             cache.put(id, result)
             return result
         }
+        if (id == CardId.RICK_MORTY) {
+            val drawable = context.getDrawable(com.example.R.drawable.portal_duo_card) ?: return null
+            val bitmap = Bitmap.createBitmap(384,384,Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0,0,384,384)
+            drawable.draw(Canvas(bitmap))
+            val image = composePortrait(id, bitmap, null, 0xFF65EAA3.toInt(), 1).asImageBitmap()
+            cache.put(id,image)
+            return image
+        }
         val scene = spells[id]
         val pair = frames[id]
         val atlas = scene?.atlas ?: pair?.first ?: return null
