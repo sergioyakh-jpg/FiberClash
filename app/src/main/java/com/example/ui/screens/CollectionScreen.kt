@@ -692,7 +692,7 @@ private fun CardCollectionGridView(
             CardFilterMode.ALL -> CardCatalog.allCards
             CardFilterMode.TROOPS -> CardCatalog.allCards.filter { it.type == CardType.TROOP }
             CardFilterMode.SPELLS -> CardCatalog.allCards.filter { it.type == CardType.SPELL }
-            CardFilterMode.HEROES -> CardCatalog.allCards.filter { it.linkedHero != null || it.id in setOf(CardId.VADIK_THUNDER_RIDER, CardId.ROMA_DEATH_SPLICER, CardId.VADIK_CRIMSON_PANDA, CardId.LESHA_PINK_PHANTOM) }
+            CardFilterMode.HEROES -> CardCatalog.allCards.filter { it.linkedHero != null || it.id in setOf(CardId.VADIK_THUNDER_RIDER, CardId.ROMA_DEATH_SPLICER, CardId.VADIK_CRIMSON_PANDA, CardId.LESHA_PINK_PHANTOM, CardId.RICK_MORTY) }
             CardFilterMode.TACTICAL -> CardCatalog.allCards.filter { it.type == CardType.BUILDING }
         }
         when (sortMode) {

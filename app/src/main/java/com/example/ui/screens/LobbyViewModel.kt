@@ -386,6 +386,16 @@ class LobbyViewModel(
         )
     }
 
+    fun applyMarket(action: (PlayerProgress) -> com.example.model.MarketResult) {
+        val result = action(_progress.value)
+        if (result.ok) {
+            updateAndSave { result.progress }
+            playUiClick()
+            syncDirectoryToCloud(_progress.value)
+        }
+        _toastMessage.value = result.reason
+    }
+
     fun upgradeCard(cardId: CardId) {
         val p = _progress.value
         val lang = p.language
