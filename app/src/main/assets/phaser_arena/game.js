@@ -292,7 +292,7 @@
       this.applyCompleteRedraw();
       this.selectEnvironment();
       this.chooseBattleMotion();
-      this.buildLegendaryMotion();
+      try { this.buildLegendaryMotion(); } catch(e) { console.warn("Legendary gait fallback",e); }
       this.measureUnitArt();
       this.registerCharacterAnimations();
       this.registerVfxAnimations();
@@ -328,6 +328,7 @@
       // Build local lower-body movement; never alternate the seated/firing pose during travel.
       if(!this.textures.exists("legendary_premium")||typeof this.textures.createCanvas!=="function")return;
       const source=this.textures.get("legendary_premium");
+      if(!["rider","roma","panda","lesha"].every(p=>Array.from({length:8},(_,i)=>p+"_"+i).every(n=>source.has(n))))return;
       const size=256, cols=8, rows=4;
       const canvas=this.textures.createCanvas("legendary_motion",size*cols,size*rows);
       if(!canvas)return;
@@ -356,16 +357,17 @@
         // Feet move in opposite phases while the upper body retains the painted face/equipment.
         const lower=a.t+(a.b-a.t)*(row===0?.68:.59);
         const mid=(a.l+a.r)/2;
+        const sides=Array.from({length:size},(_,x)=>Math.tanh((x-mid)/9));
+        const weights=Array.from({length:size},(_,y)=>Math.pow(Math.max(0,Math.min(1,(y-lower)/Math.max(1,a.b-lower))),2));
         for(let i=0;i<cols;i++){
-          const phase=i/cols*Math.PI*2;
+          const phase=i/cols*Math.PI*2, sin=Math.sin(phase), cos=Math.cos(phase);
           const out=tc.createImageData(size,size);
           for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-            const t=Math.max(0,Math.min(1,(y-lower)/Math.max(1,a.b-lower)));
-            const side=Math.tanh((x-mid)/9);
-            const wave=Math.sin(phase)*side;
+            const weight=weights[y], side=sides[x];
+            const wave=sin*side;
             // Keep vehicles rigid. Their travel is handled by the continuous position renderer.
-            const shiftX=row===2?0:wave*t*t*(row===0?8:12);
-            const shiftY=row===2?0:Math.max(0,Math.cos(phase)*side)*t*t*(row===0?4:8);
+            const shiftX=row===2?0:wave*weight*(row===0?8:12);
+            const shiftY=row===2?0:Math.max(0,cos*side)*weight*(row===0?4:8);
             const ox=Math.round(x-shiftX),oy=Math.round(y+shiftY);
             if(ox<0||ox>=size||oy<0||oy>=size)continue;
             const from=(oy*size+ox)*4,to=(y*size+x)*4;
