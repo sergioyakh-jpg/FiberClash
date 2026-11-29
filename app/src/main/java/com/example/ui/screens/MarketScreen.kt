@@ -5,12 +5,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -38,17 +44,51 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
         MarketTab.EXCHANGE->L10n.t(lang,"Обмен","Scambio")
         MarketTab.EMOTES->L10n.t(lang,"Эмоции","Emote")
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFF091525)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        CartoonText("FIBER MARKET",fontSize=24.sp,color=accent,strokeWidthPx=4f)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            Text("€ ${progress.euroBudget}",color=Color(0xFFFFCF61))
-            Text("◆ ${progress.crystals}",color=accent)
+    Column(Modifier.fillMaxSize().clipToBounds().background(Color(0xFF091525)).padding(horizontal=10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+            CartoonText("FIBER MARKET",modifier=Modifier.weight(1f),fontSize=18.sp,color=accent,strokeWidthPx=3f)
+            Column(horizontalAlignment=Alignment.End) {
+                Text("€ ${progress.euroBudget}",color=Color(0xFFFFCF61),fontSize=12.sp)
+                Text("◆ ${progress.crystals}",color=accent,fontSize=12.sp)
+            }
         }
-        Text(L10n.t(lang,"Только игровая валюта • без реальных платежей","Solo valuta di gioco • nessun pagamento reale"),color=Color(0xFFAAC2D4),fontSize=11.sp)
-        ScrollableTabRow(selectedTabIndex=tab.ordinal,edgePadding=0.dp,containerColor=Color(0xFF132437)) {
-            MarketTab.entries.forEach { t -> Tab(selected=t==tab,onClick={tab=t},text={Text(title(t),maxLines=1)}) }
+        // One horizontal tab strip, no fixed-height sections stacked above the card list.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom=6.dp),
+            horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            MarketTab.entries.forEach { t ->
+                Box(Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(if(t==tab)Color(0xFF236486)else Color(0xFF132437))
+                    .clickable { tab=t }.padding(horizontal=13.dp,vertical=10.dp)) {
+                    Text(title(t),fontSize=13.sp,color=Color.White,maxLines=1)
+                }
+            }
         }
+        key(tab) {
+        val scroll=rememberLazyListState()
+        LazyColumn(state=scroll,modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+            contentPadding=PaddingValues(top=4.dp,bottom=18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        item("notice") { Text(L10n.t(lang,"Только игровая валюта • без реальных платежей","Solo valuta di gioco • nessun pagamento reale"),color=Color(0xFFAAC2D4),fontSize=11.sp) }
         if(tab!=MarketTab.EMOTES) {
+            item("search") {
+                OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,label={Text(L10n.t(lang,"Найти карту","Cerca carta"))},modifier=Modifier.fillMaxWidth())
+            }
+            item("picker") {
+                val visible=remember(query,lang){CardCatalog.allCards.filter{it.localizedName(lang).contains(query,true)||it.shortName.contains(query,true)}.sortedByDescending{it.id==CardId.RICK_MORTY}}
+                var expanded by remember { mutableStateOf(false) }
+                Box(Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()) {
+                        Text(L10n.t(lang,"Выбрать карту: ","Scegli carta: ")+card.localizedName(lang),maxLines=2,overflow=TextOverflow.Ellipsis)
+                    }
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false},modifier=Modifier.heightIn(max=320.dp)) {
+                        visible.forEach { item ->
+                            DropdownMenuItem(text={Text(item.localizedName(lang),maxLines=2)},onClick={selection=item.id;expanded=false})
+                        }
+                    }
+                }
+            }
+        }
+        if(tab!=MarketTab.EMOTES) item("selected") {
+
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF223B51),Color(0xFF132437)))).padding(9.dp),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.size(76.dp,90.dp).clip(RoundedCornerShape(9.dp)).border(2.dp,cp?.activeSkin?.let{Color(it.tint)}?:accent,RoundedCornerShape(9.dp))) { CardArtworkCanvas(selection) }
                 Column(Modifier.weight(1f).padding(start=12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -58,7 +98,7 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
                 }
             }
         }
-        when(tab) {
+        item("actions") { Column(verticalArrangement=Arrangement.spacedBy(5.dp)) { when(tab) {
             MarketTab.CARDS -> {
                 Button(onClick={onAction{Market.buyCard(it,selection)}},enabled=progress.euroBudget>=Market.cardPrice(selection),modifier=Modifier.fillMaxWidth()) {
                     Text(L10n.t(lang,if(cp?.unlocked==true)"Купить 5 осколков" else "Открыть карту",if(cp?.unlocked==true)"Compra 5 frammenti" else "Sblocca carta")+" • € ${Market.cardPrice(selection)}")
@@ -95,9 +135,8 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
                 }
             }
             MarketTab.EMOTES -> Unit
-        }
+        } } }
         if(tab==MarketTab.EMOTES) {
-            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 items(BattleEmote.entries,key={it.name}) { emote ->
                     val owned=emote.price==0||emote in progress.ownedEmotes
                     Row(Modifier.fillMaxWidth().background(Color(0xFF132437),RoundedCornerShape(10.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -106,17 +145,15 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
                         Button(onClick={onAction{Market.buyEmote(it,emote)}},enabled=!owned&&progress.crystals>=emote.price) { Text(if(owned)L10n.t(lang,"Есть","Tua") else "◆ ${emote.price}") }
                     }
                 }
-            }
         } else {
-            OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,label={Text(L10n.t(lang,"Найти карту","Cerca carta"))},modifier=Modifier.fillMaxWidth())
             val visible=remember(query,lang){CardCatalog.allCards.filter{it.localizedName(lang).contains(query,true)||it.shortName.contains(query,true)}.sortedByDescending{it.id==CardId.RICK_MORTY}}
-            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            item("catalog_title") { Text(L10n.t(lang,"Каталог карт","Catalogo carte"),color=accent,fontSize=14.sp) }
                 items(visible,key={it.id.name}) { item ->
                     val itemProgress=progress.cards[item.id]
                     TextButton(onClick={selection=item.id},modifier=Modifier.fillMaxWidth().background(if(selection==item.id)Color(0xFF234A64)else Color(0xFF132437),RoundedCornerShape(10.dp))) {
                         Box(Modifier.size(38.dp,46.dp).clip(RoundedCornerShape(5.dp))) { CardArtworkCanvas(item.id) }
                         Column(Modifier.weight(1f).padding(start=9.dp)) {
-                            Text(item.localizedName(lang),color=Color.White,fontSize=13.sp)
+                            Text(item.localizedName(lang),color=Color.White,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                             Text("${item.rarity.name} • € ${Market.cardPrice(item.id)}",fontSize=10.sp,color=accent)
                         }
                         Text(if(itemProgress?.unlocked==true)"◆ ${itemProgress.shards}"else "🔒")
@@ -125,4 +162,5 @@ fun MarketScreen(progress: PlayerProgress, onAction: ((PlayerProgress) -> Market
             }
         }
     }
+}
 }
