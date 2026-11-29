@@ -68,6 +68,10 @@
         DEATH: ["bruce_death", "bruce_hit"]
       }
     },
+    VADIK_THUNDER_RIDER: { atlas: "legendary_runtime", scale: 0.53, states: states8("rider") },
+    ROMA_DEATH_SPLICER: { atlas: "legendary_runtime", scale: 0.51, states: states8("roma") },
+    VADIK_CRIMSON_PANDA: { atlas: "legendary_runtime", scale: 0.56, states: states8("panda") },
+    LESHA_PINK_PHANTOM: { atlas: "legendary_runtime", scale: 0.50, states: states8("lesha") },
     SHIELD_NIKO: { atlas: "technicians_atlas", scale: 0.50, states: states8("niko") },
     SUMITOMO_WELDER: { atlas: "technicians_atlas", scale: 0.49, states: states8("welder") },
     MUSKETEER_OTDR: { atlas: "technicians_atlas", scale: 0.49, states: states8("elena") },
@@ -215,11 +219,73 @@
         }
       }
 
+      this.createLegendaryAtlas();
       this.registerCharacterAnimations();
       this.registerVfxAnimations();
       this.emitVerificationReport();
 
       this.scene.start("ArenaScene");
+    }
+
+    createLegendaryAtlas() {
+      const tex = this.textures.createCanvas("legendary_runtime", 1280, 640);
+      if (!tex) return;
+      const ctx = tex.context;
+      const cell = 160;
+      const draw = (atlas, frameName, x, y, w, h) => {
+        if (!this.textures.exists(atlas)) return;
+        const t = this.textures.get(atlas);
+        if (!t.has(frameName)) return;
+        const f = t.get(frameName);
+        ctx.drawImage(f.source.image, f.cutX, f.cutY, f.cutWidth, f.cutHeight, x, y, w, h);
+      };
+      const glow = (x,y,r,color) => {
+        const g = ctx.createRadialGradient(x,y,0,x,y,r);
+        g.addColorStop(0,color); g.addColorStop(1,"rgba(0,0,0,0)");
+        ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
+      };
+      const rect=(x,y,w,h,top,bottom,r=6)=>{
+        const g=ctx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,top);g.addColorStop(1,bottom);
+        ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
+      };
+      const specs = ["rider","roma","panda","lesha"];
+      for (let row=0; row<specs.length; row++) for(let i=0;i<8;i++){
+        const key=specs[row],x=i*cell,y=row*cell;
+        ctx.save();ctx.translate(x,y);
+        const bob=i>=2&&i<=5?Math.sin((i-2)*Math.PI/2)*3:0;
+        if(key==="rider"){
+          draw("bruce_atlas",i===6?"bruce_bite":i>=2&&i<=5?"bruce_"+(i+6):"bruce_0",0,35,160,125);
+          draw("technicians_atlas","niko_"+i,40,-8+bob,86,100);
+          glow(85,82,28,"rgba(46,195,255,.55)");
+        }else if(key==="roma"){
+          draw("technicians_atlas","welder_"+i,0,i===6?26:bob,160,i===6?132:160);
+          if(i===6){
+            rect(58,105,46,24,"#708da5","#142036");
+            rect(66,109,29,6,"#dffcff","#16a7ff",3);glow(82,110,35,"rgba(41,210,255,.85)");
+          }
+        }else if(key==="panda"){
+          // Original compact red telecom vehicle, not an animal.
+          ctx.translate(0,bob);
+          ctx.fillStyle="#101729";for(const wx of [35,119]){ctx.beginPath();ctx.ellipse(wx,121,16,19,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#7890a3";ctx.beginPath();ctx.ellipse(wx,121,8,10,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#101729";}
+          rect(13,69,137,52,"#ff6551","#981222",12);
+          rect(40,39,86,48,"#f54e45","#b71329",10);
+          rect(46,45,34,32,"#b7e5ef","#29485f",4);rect(85,45,35,32,"#c6f4ff","#273f59",4);
+          rect(13,89,137,12,"#f63d35","#7b192b",4);
+          rect(21,101,20,10,"#fff9cf","#ffd260",3);rect(122,101,19,10,"#fff9cf","#ffd260",3);
+          rect(12,117,137,7,"#506475","#172436",3);
+          ctx.strokeStyle="#f1d8a2";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(24,33);ctx.lineTo(137,33);ctx.moveTo(24,24);ctx.lineTo(137,24);for(let n=28;n<137;n+=15){ctx.moveTo(n,24);ctx.lineTo(n,33);}ctx.stroke();
+          if(i===6){glow(23,105,30,"rgba(255,173,47,.85)");glow(134,105,30,"rgba(255,173,47,.85)");}
+        }else{
+          draw("heroes_extra_atlas","viktor_"+i,0,bob,160,160);
+          rect(82,79,32,20,"#ffbdf3","#ba167e",7);
+          rect(86,83,8,5,"#fef4ff","#f9a3df",2);
+          if(i===6) glow(116,89,38,"rgba(255,51,196,.88)");
+        }
+        ctx.restore();
+        tex.add(key+"_"+i,0,x,y,cell,cell);
+      }
+      tex.refresh();
+      assetDiagnostics.loadedAtlases.push("legendary_runtime");
     }
 
     registerCharacterAnimations() {
@@ -340,6 +406,8 @@
       this.createEnvironmentProps();
 
       this.laserGfx = this.add.graphics().setDepth(900);
+      this.impactGfx = this.add.graphics().setDepth(970);
+      this.ambientGfx = this.add.graphics().setDepth(2);
       this.zoneGfx = this.add.graphics().setDepth(15);
       this.uiGfx = this.add.graphics().setDepth(1200);
 
@@ -450,6 +518,13 @@
         p.setTint(idx % 2 === 0 ? 0x22d3ee : 0xf97316);
       });
 
+      this.ambientGfx.clear();
+      const aw=this.scale.width, ah=this.scale.height;
+      for(let j=0;j<7;j++){
+        this.ambientGfx.fillStyle(0x020714,0.025+j*0.012);
+        this.ambientGfx.fillRect(0,0,aw,ah*(0.012+j*0.012));
+        this.ambientGfx.fillRect(0,ah-ah*(0.012+j*0.012),aw,ah*(0.012+j*0.012));
+      }
       this.syncDeploymentZones(state, sx, sy, unitPx);
       this.syncTowers(state.towers || [], sx, sy, unitPx, state);
       this.syncUnits(state.units || [], sx, sy, unitPx);
@@ -865,12 +940,13 @@
           }
         }
 
-        const baseScale = (unitPx / 19.5) * (cfg ? cfg.scale : 0.48) * bossMult;
+        const perspective = 0.87 + 0.25 * Phaser.Math.Clamp(u.y / ARENA_H, 0, 1);
+        const baseScale = (unitPx / 19.5) * (cfg ? cfg.scale : 0.48) * bossMult * perspective;
         node.lastBaseScale = baseScale;
         const ringScale = (unitPx / 22.0) * Math.max(0.85, (cfg ? cfg.scale : 0.48) * 2.15) * bossMult;
         const depth = groundY + (u.isFlying ? 320 : 10);
         const shadowScale = (u.isFlying || u.jumpProgress >= 0) ? 0.72 : 1.0;
-        node.shadow.setPosition(px, groundY + 4).setScale(shadowScale * ringScale).setDepth(depth - 2);
+        node.shadow.setPosition(px + 3, groundY + 5).setScale(shadowScale * ringScale * 1.15, shadowScale * ringScale * 0.85).setAlpha(u.isFlying ? 0.28 : 0.52).setDepth(depth - 2);
         node.teamBadge.setPosition(px, groundY + 4).setScale(ringScale).setDepth(depth - 1);
         node.lastX = px;
         node.lastY = py;
@@ -1094,6 +1170,7 @@
 
     syncVfx(vfxList, sx, sy, unitPx) {
       this.laserGfx.clear();
+      this.impactGfx.clear();
       const seen = new Set();
 
       for (const v of vfxList) {
@@ -1101,6 +1178,13 @@
           const x1 = v.fromX * sx, y1 = v.fromY * sy;
           const x2 = v.toX * sx, y2 = v.toY * sy;
           const alpha = Math.max(0, 1 - v.progress);
+          const beamColor=v.electric?0x36cfff:(v.isPlayer?0x38bdf8:0xff59be);
+          this.laserGfx.lineStyle(15,beamColor,alpha*0.10);
+          this.laserGfx.lineBetween(x1,y1,x2,y2);
+          this.laserGfx.lineStyle(8,beamColor,alpha*0.22);
+          this.laserGfx.lineBetween(x1,y1,x2,y2);
+          this.impactGfx.fillStyle(beamColor,alpha*0.15);this.impactGfx.fillCircle(x2,y2,15*alpha+2);
+          this.impactGfx.fillStyle(0xffffff,alpha*0.85);this.impactGfx.fillCircle(x2,y2,3+alpha*2);
           if (v.electric) {
             const mx = (x1 + x2) * 0.5 + Math.sin(v.progress * 24) * 10;
             const my = (y1 + y2) * 0.5 - 8;
@@ -1130,6 +1214,22 @@
         let node = this.vfxNodes.get(v.id);
         const px = v.x * sx;
         const py = v.y * sy;
+        if(v.kind==="RING"){
+          const p=Math.max(0,Math.min(1,v.progress||0));
+          const col=v.color==="POISON_GREEN"?0x9fe738:v.color==="OTDR_CYAN"?0x35d7ff:v.color==="CHAOS_VIOLET"?0xff53cf:0xffa43f;
+          const radius=Math.max(5,(v.maxRadius||2)*unitPx*(0.18+0.82*p));
+          const a=(1-p);
+          this.impactGfx.fillStyle(col,a*0.08);this.impactGfx.fillEllipse(px,py,radius*2,radius*1.35);
+          this.impactGfx.lineStyle(9,col,a*0.15);this.impactGfx.strokeEllipse(px,py,radius*2,radius*1.35);
+          this.impactGfx.lineStyle(2,0xffffff,a*0.75);this.impactGfx.strokeEllipse(px,py,radius*2,radius*1.35);
+          for(let k=0;k<12;k++){
+            const angle=k*0.5236+v.id*0.31;
+            const r=radius*(0.45+p*0.7);
+            const xx=px+Math.cos(angle)*r,yy=py+Math.sin(angle)*r*0.7;
+            this.impactGfx.lineStyle(2,col,a*0.8);
+            this.impactGfx.lineBetween(xx,yy,xx+Math.cos(angle)*8,yy+Math.sin(angle)*8);
+          }
+        }
 
         if (!node) {
           if (v.kind === "TEXT") {
@@ -1222,6 +1322,7 @@
 
   const config = {
     type: Phaser.AUTO,
+    render: { antialias: true, pixelArt: false, roundPixels: false },
     parent: "arena-root",
     width: initW,
     height: initH,
