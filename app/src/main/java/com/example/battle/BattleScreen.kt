@@ -484,7 +484,7 @@ fun BattleScreen(
                     )
                     CartoonText(
                         text = if (phaserReady) {
-                            "Phaser3 • ${assetReport.loadedAtlases.size}/10"
+                            "Phaser3 • ${assetReport.loadedAtlases.size}"
                         } else {
                             "Loading..."
                         },
@@ -776,6 +776,7 @@ private fun PhaserArenaWebView(
                                     assetPath.endsWith(".html") -> "text/html"
                                     assetPath.endsWith(".js") -> "application/javascript"
                                     assetPath.endsWith(".json") -> "application/json"
+                                    assetPath.endsWith(".svg") -> "image/svg+xml"
                                     assetPath.endsWith(".png") -> "image/png"
                                     assetPath.endsWith(".jpg") || assetPath.endsWith(".jpeg") -> "image/jpeg"
                                     else -> "application/octet-stream"
