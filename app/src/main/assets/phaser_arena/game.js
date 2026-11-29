@@ -1,0 +1,1274 @@
+(() => {
+  "use strict";
+
+  const ARENA_W = 18.0;
+  const ARENA_H = 30.0;
+
+  const ATLAS_SPECS = [
+    { key: "bruce_atlas", img: "sprites/bruce_atlas.png", json: "sprites/bruce_atlas.json" },
+    { key: "technicians_atlas", img: "sprites/technicians_atlas.png", json: "sprites/technicians_atlas.json" },
+    { key: "heroes_extra_atlas", img: "sprites/heroes_extra_atlas.png", json: "sprites/heroes_extra_atlas.json" },
+    { key: "structures_vehicles_atlas", img: "sprites/structures_vehicles_atlas.png", json: "sprites/structures_vehicles_atlas.json" },
+    { key: "sushi_atlas", img: "sprites/sushi_atlas.png", json: "sprites/sushi_atlas.json" },
+    { key: "extended_troops_atlas", img: "sprites/extended_troops_atlas.png", json: "sprites/extended_troops_atlas.json" },
+    { key: "extended_heavy_atlas", img: "sprites/extended_heavy_atlas.png", json: "sprites/extended_heavy_atlas.json" },
+    { key: "extended_buildings_atlas", img: "sprites/extended_buildings_atlas.png", json: "sprites/extended_buildings_atlas.json" },
+    { key: "vfx_atlas", img: "vfx/vfx_atlas.png", json: "vfx/vfx_atlas.json" }
+  ];
+
+  function states8(p) {
+    return {
+      IDLE: [`${p}_0`, `${p}_0`, `${p}_1`, `${p}_1`, `${p}_0`, `${p}_0`, `${p}_1`, `${p}_1`],
+      WALK: [`${p}_2`, `${p}_3`, `${p}_4`, `${p}_5`, `${p}_2`, `${p}_3`, `${p}_4`, `${p}_5`, `${p}_2`, `${p}_3`, `${p}_4`, `${p}_5`],
+      RUN: [`${p}_2`, `${p}_3`, `${p}_4`, `${p}_5`, `${p}_2`, `${p}_3`, `${p}_4`, `${p}_5`, `${p}_2`, `${p}_3`, `${p}_4`, `${p}_5`],
+      ATTACK: [`${p}_0`, `${p}_6`, `${p}_6`, `${p}_1`, `${p}_6`, `${p}_6`, `${p}_0`, `${p}_6`, `${p}_6`, `${p}_1`, `${p}_6`, `${p}_6`],
+      DAMAGE: [`${p}_7`, `${p}_0`, `${p}_7`, `${p}_0`, `${p}_7`, `${p}_0`],
+      SPECIAL: [`${p}_6`, `${p}_2`, `${p}_6`, `${p}_4`, `${p}_6`, `${p}_2`, `${p}_6`, `${p}_4`, `${p}_6`, `${p}_2`, `${p}_6`, `${p}_4`],
+      DEATH: [`${p}_7`, `${p}_7`]
+    };
+  }
+
+  function states4(p) {
+    return {
+      IDLE: [`${p}_0`, `${p}_0`, `${p}_1`, `${p}_0`, `${p}_0`, `${p}_0`, `${p}_1`, `${p}_0`],
+      WALK: [`${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`],
+      RUN: [`${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`, `${p}_1`, `${p}_2`],
+      ATTACK: [`${p}_2`, `${p}_3`, `${p}_3`, `${p}_0`, `${p}_3`, `${p}_3`, `${p}_2`, `${p}_3`, `${p}_3`, `${p}_0`, `${p}_3`, `${p}_3`],
+      DAMAGE: [`${p}_0`, `${p}_1`, `${p}_0`, `${p}_1`, `${p}_0`, `${p}_1`],
+      SPECIAL: [`${p}_3`, `${p}_2`, `${p}_3`, `${p}_1`, `${p}_3`, `${p}_2`, `${p}_3`, `${p}_1`, `${p}_3`, `${p}_2`, `${p}_3`, `${p}_1`],
+      DEATH: [`${p}_0`, `${p}_0`]
+    };
+  }
+
+  function states2Building(p) {
+    return {
+      IDLE: [`${p}_0`, `${p}_0`, `${p}_0`, `${p}_1`, `${p}_0`, `${p}_0`, `${p}_0`, `${p}_1`],
+      WALK: [`${p}_0`, `${p}_1`, `${p}_0`, `${p}_1`],
+      RUN: [`${p}_0`, `${p}_1`, `${p}_0`, `${p}_1`],
+      ATTACK: [`${p}_1`, `${p}_1`, `${p}_0`, `${p}_1`, `${p}_1`, `${p}_0`, `${p}_1`, `${p}_1`, `${p}_0`, `${p}_1`, `${p}_1`, `${p}_0`],
+      DAMAGE: [`${p}_0`, `${p}_1`, `${p}_0`, `${p}_1`],
+      SPECIAL: [`${p}_1`, `${p}_0`, `${p}_1`, `${p}_0`],
+      DEATH: [`${p}_0`]
+    };
+  }
+
+  // Complete 100% animated sprite registry for all 97 Troop + Building CardIds & rolling projectiles
+  const UNIT_SPRITE_CONFIG = {
+    // === CORE HEROES & TECHNICIANS ===
+    BRUCE: {
+      atlas: "bruce_atlas",
+      scale: 0.49,
+      states: {
+        IDLE: ["bruce_0", "bruce_1", "bruce_2", "bruce_3", "bruce_2", "bruce_1", "bruce_0", "bruce_1"],
+        WALK: ["bruce_4", "bruce_5", "bruce_6", "bruce_7", "bruce_walk_4", "bruce_walk_5", "bruce_4", "bruce_5", "bruce_6", "bruce_7", "bruce_walk_4", "bruce_walk_5"],
+        RUN: ["bruce_8", "bruce_9", "bruce_10", "bruce_11", "bruce_run_4", "bruce_run_5", "bruce_8", "bruce_9", "bruce_10", "bruce_11", "bruce_run_4", "bruce_run_5"],
+        ATTACK: ["bruce_bite", "bruce_bark", "bruce_bite_2", "bruce_9", "bruce_bite", "bruce_bark", "bruce_bite_2", "bruce_9", "bruce_bite", "bruce_bark", "bruce_bite_2", "bruce_9"],
+        DAMAGE: ["bruce_hit", "bruce_2", "bruce_hit", "bruce_2", "bruce_hit", "bruce_0"],
+        SPECIAL: ["bruce_leap", "bruce_leap_2", "bruce_bark", "bruce_victory", "bruce_leap", "bruce_leap_2", "bruce_bark", "bruce_victory", "bruce_leap", "bruce_leap_2", "bruce_bark", "bruce_victory"],
+        DEATH: ["bruce_death", "bruce_hit"]
+      }
+    },
+    SHIELD_NIKO: { atlas: "technicians_atlas", scale: 0.50, states: states8("niko") },
+    SUMITOMO_WELDER: { atlas: "technicians_atlas", scale: 0.49, states: states8("welder") },
+    MUSKETEER_OTDR: { atlas: "technicians_atlas", scale: 0.49, states: states8("elena") },
+    THREE_MUSKETEERS_OTDR: { atlas: "technicians_atlas", scale: 0.49, states: states8("elena") },
+    BOSCH_HAMMER: { atlas: "technicians_atlas", scale: 0.55, states: states8("bosch") },
+    STRIPPER_NINJA: { atlas: "technicians_atlas", scale: 0.48, states: states8("ninja") },
+    UZK_CREW: { atlas: "technicians_atlas", scale: 0.46, states: states8("uzk") },
+    SHOVEL_KNIGHT: { atlas: "technicians_atlas", scale: 0.50, states: states8("shovel") },
+    ARCHER_LASER: { atlas: "technicians_atlas", scale: 0.48, states: states8("archer") },
+
+    PNEUMATIC_PRINCE: { atlas: "heroes_extra_atlas", scale: 0.52, states: states8("marco") },
+    FOREMAN_WITCH: { atlas: "heroes_extra_atlas", scale: 0.52, states: states8("giuseppe") },
+    ELECTRO_WIZARD_TECH: { atlas: "heroes_extra_atlas", scale: 0.50, states: states8("tony") },
+    SNIPER_VIKTOR: { atlas: "heroes_extra_atlas", scale: 0.51, states: states8("viktor") },
+    VALKYRIE_SAW: { atlas: "heroes_extra_atlas", scale: 0.50, states: states8("valkyrie") },
+    FIRECRACKER_FLARE: { atlas: "heroes_extra_atlas", scale: 0.48, states: states8("firecracker") },
+    MINER_MOLE: { atlas: "heroes_extra_atlas", scale: 0.49, states: states8("miner") },
+    ICE_TECH_MAGE: { atlas: "heroes_extra_atlas", scale: 0.50, states: states8("ice_mage") },
+
+    // === VEHICLES, MECHS, DRAGONS, BALLOONS & CORE BUILDINGS ===
+    DUCATO_VAN: { atlas: "structures_vehicles_atlas", scale: 0.54, states: states4("van") },
+    EXCAVATOR_GOLEM: { atlas: "structures_vehicles_atlas", scale: 0.58, states: states4("jcb") },
+    MEGA_EXCAVATOR: { atlas: "structures_vehicles_atlas", scale: 0.62, states: states4("mega_exc") },
+    SPARKY_GEN: { atlas: "structures_vehicles_atlas", scale: 0.55, states: states4("sparky") },
+    COIL_192: { atlas: "structures_vehicles_atlas", scale: 0.49, states: states4("coil192") },
+    LASER_DRAGON: { atlas: "structures_vehicles_atlas", scale: 0.50, states: states4("dragon") },
+    BALLOON_ZEPPELIN: { atlas: "structures_vehicles_atlas", scale: 0.55, states: states4("balloon") },
+    DEAD_END_CLOSURE: { atlas: "structures_vehicles_atlas", scale: 0.48, states: states2Building("closure") },
+    GENERATOR_220V: { atlas: "structures_vehicles_atlas", scale: 0.50, states: states2Building("gen220") },
+    INFERNO_LASER_TOWER: { atlas: "structures_vehicles_atlas", scale: 0.52, states: states2Building("inferno") },
+    BARRACKS_DEPOT: { atlas: "structures_vehicles_atlas", scale: 0.52, states: states2Building("barracks") },
+
+    // === SUSHI RAID TROOPS & URAMAKI BUILDING ===
+    SUSHI_MAKI_IMP: { atlas: "sushi_atlas", scale: 0.46, states: states4("sushi_maki") },
+    WASABI_SAMURAI: { atlas: "sushi_atlas", scale: 0.50, states: states4("sushi_wasabi") },
+    TEMPURA_KNIGHT: { atlas: "sushi_atlas", scale: 0.51, states: states4("sushi_tempura") },
+    NIGIRI_CRAB: { atlas: "sushi_atlas", scale: 0.49, states: states4("sushi_nigiri") },
+    SOY_BOMBER: { atlas: "sushi_atlas", scale: 0.49, states: states4("sushi_soy") },
+    ONIGIRI_GOLEM: { atlas: "sushi_atlas", scale: 0.58, states: states4("sushi_onigiri") },
+    MATCHA_SPIRIT: { atlas: "sushi_atlas", scale: 0.46, states: states4("sushi_matcha") },
+    FIBER_KATANA: { atlas: "sushi_atlas", scale: 0.51, states: states4("sushi_katana") },
+    URAMAKI_SHRINE_BUILDING: { atlas: "sushi_atlas", scale: 0.52, states: states2Building("uramaki_tower") },
+
+    // === EXTENDED TROOPS (20 BESPOKE MODELS) ===
+    GLITCH_SPIRIT: { atlas: "extended_troops_atlas", scale: 0.45, states: states4("spirit_glitch") },
+    SIGNAL_SPIRIT: { atlas: "extended_troops_atlas", scale: 0.45, states: states4("spirit_signal") },
+    CRIMP_SKELETONS: { atlas: "extended_troops_atlas", scale: 0.45, states: states4("crimp_skel") },
+    CABLE_SWARM: { atlas: "extended_troops_atlas", scale: 0.45, states: states4("crimp_skel") },
+    PATCH_SPEAR_GOBLINS: { atlas: "extended_troops_atlas", scale: 0.46, states: states4("goblin_spear") },
+    CABLE_GANG: { atlas: "extended_troops_atlas", scale: 0.46, states: states4("goblin_spear") },
+    FIBER_BATS: { atlas: "extended_troops_atlas", scale: 0.44, states: states4("fiber_bat") },
+    DRONE_MINI: { atlas: "extended_troops_atlas", scale: 0.46, states: states4("drone_mini") },
+    AIR_DRONES_PACK: { atlas: "extended_troops_atlas", scale: 0.47, states: states4("air_drone") },
+    GIANT_MINION_HORDE: { atlas: "extended_troops_atlas", scale: 0.47, states: states4("air_drone") },
+    OPTIC_WALLBREAKERS: { atlas: "extended_troops_atlas", scale: 0.46, states: states4("wallbreaker") },
+    CABLE_BOMBER: { atlas: "extended_troops_atlas", scale: 0.47, states: states4("bomber") },
+    DRILL_GOBLINS: { atlas: "extended_troops_atlas", scale: 0.46, states: states4("goblin_drill") },
+    SPLICE_GUARDS: { atlas: "extended_troops_atlas", scale: 0.49, states: states4("guard") },
+    TWIN_SPLICERS: { atlas: "extended_troops_atlas", scale: 0.50, states: states4("guard") },
+    SOLDER_DART_TECH: { atlas: "extended_troops_atlas", scale: 0.47, states: states4("dart_tech") },
+    MEGA_DRONE_HEAVY: { atlas: "extended_troops_atlas", scale: 0.53, states: states4("mega_drone") },
+    ICE_COOLER_GOLEM: { atlas: "extended_troops_atlas", scale: 0.53, states: states4("cryo_golem") },
+    LASER_PRINCESS: { atlas: "extended_troops_atlas", scale: 0.49, states: states4("princess") },
+    FIBER_FISHERMAN: { atlas: "extended_troops_atlas", scale: 0.50, states: states4("fisherman") },
+    GHOST_SPLICER: { atlas: "extended_troops_atlas", scale: 0.50, states: states4("ghost") },
+    THIEF_CABLE: { atlas: "extended_troops_atlas", scale: 0.49, states: states4("thief") },
+    MAGIC_ARCHER_LASER: { atlas: "extended_troops_atlas", scale: 0.50, states: states4("magic_archer") },
+    BARBARIAN_SQUAD: { atlas: "extended_troops_atlas", scale: 0.51, states: states4("barb") },
+    ELITE_BARBS_DUO: { atlas: "extended_troops_atlas", scale: 0.55, states: states4("barb") },
+
+    // === EXTENDED HEAVY & CHAMPION TROOPS (26 BESPOKE MODELS) ===
+    ELIXIR_ABSORBER: { atlas: "extended_heavy_atlas", scale: 0.54, states: states4("elixir_golem") },
+    HYDRO_JET_MINER: { atlas: "extended_heavy_atlas", scale: 0.52, states: states4("hydro_miner") },
+    DARK_DUCT_KNIGHT: { atlas: "extended_heavy_atlas", scale: 0.51, states: states4("dark_knight") },
+    OPTIC_LUMBERJACK: { atlas: "extended_heavy_atlas", scale: 0.50, states: states4("lumberjack") },
+    HUNTER_SHOTGUN: { atlas: "extended_heavy_atlas", scale: 0.51, states: states4("hunter") },
+    TRENCH_ZAPPER_DUO: { atlas: "extended_heavy_atlas", scale: 0.46, states: states4("zapper") },
+    BATTLE_HEALER_MEDIC: { atlas: "extended_heavy_atlas", scale: 0.51, states: states4("healer") },
+    SKELETON_DRAGONS: { atlas: "extended_heavy_atlas", scale: 0.50, states: states4("skel_dragon") },
+    NIGHT_DRONE_WITCH: { atlas: "extended_heavy_atlas", scale: 0.51, states: states4("night_witch") },
+    MOTHER_OPTIC_WITCH: { atlas: "extended_heavy_atlas", scale: 0.51, states: states4("mother_witch") },
+    GOLDEN_FOREMAN: { atlas: "extended_heavy_atlas", scale: 0.55, states: states4("golden_foreman") },
+    PHEONIX_DRONE: { atlas: "extended_heavy_atlas", scale: 0.52, states: states4("phoenix") },
+    MORTAR_PIG_RIDER: { atlas: "extended_heavy_atlas", scale: 0.50, states: states4("quad_rider") },
+    ROYAL_HOGS_QUAD: { atlas: "extended_heavy_atlas", scale: 0.48, states: states4("hog_mole") },
+    WIZARD_INFERNO_ARC: { atlas: "extended_heavy_atlas", scale: 0.50, states: states4("inferno_wizard") },
+    EXECUTIONER_SAW: { atlas: "extended_heavy_atlas", scale: 0.53, states: states4("executioner") },
+    RAM_RIDER_QUAD: { atlas: "extended_heavy_atlas", scale: 0.52, states: states4("ram_buggy") },
+    CANNON_CART_TURBO: { atlas: "extended_heavy_atlas", scale: 0.52, states: states4("cannon_cart") },
+    ROYAL_GIANT_LASER: { atlas: "extended_heavy_atlas", scale: 0.62, states: states4("royal_giant") },
+    GIANT_SKELETON_BOMB: { atlas: "extended_heavy_atlas", scale: 0.61, states: states4("giant_skel") },
+    GOBLIN_GIANT_DRONE: { atlas: "extended_heavy_atlas", scale: 0.61, states: states4("goblin_giant") },
+    BOSS_BANDIT_CAPO: { atlas: "extended_heavy_atlas", scale: 0.58, states: states4("boss_capo") },
+    PEKKA_EXCAVATOR: { atlas: "extended_heavy_atlas", scale: 0.63, states: states4("pekka") },
+    LAVA_HOUND_ZEPPELIN: { atlas: "extended_heavy_atlas", scale: 0.60, states: states4("lava_zepp") },
+    ROYAL_RECRUITS_WALL: { atlas: "extended_heavy_atlas", scale: 0.50, states: states4("recruit") },
+    ELECTRO_GIANT_TESLA: { atlas: "extended_heavy_atlas", scale: 0.63, states: states4("electro_giant") },
+
+    // === EXTENDED BUILDINGS (8 BESPOKE MODELS) ===
+    CANNON_TURRET: { atlas: "extended_buildings_atlas", scale: 0.49, states: states4("b_cannon") },
+    MORTAR_TRENCH: { atlas: "extended_buildings_atlas", scale: 0.51, states: states4("b_mortar") },
+    BOMB_TOWER_BUNKER: { atlas: "extended_buildings_atlas", scale: 0.51, states: states4("b_bunker") },
+    TOMBSTONE_MANHOLE: { atlas: "extended_buildings_atlas", scale: 0.48, states: states4("b_tombstone") },
+    GOBLIN_CAGE_CONTAINER: { atlas: "extended_buildings_atlas", scale: 0.50, states: states4("b_cage") },
+    FURNACE_BOILER: { atlas: "extended_buildings_atlas", scale: 0.50, states: states4("b_furnace") },
+    XBOW_OPTIC_TURRET: { atlas: "extended_buildings_atlas", scale: 0.52, states: states4("b_xbow") },
+    DRILL_SUBWAY_SPAWNER: { atlas: "extended_buildings_atlas", scale: 0.50, states: states4("b_drill") }
+  };
+
+  let latestState = null;
+  let sceneRef = null;
+  const assetDiagnostics = {
+    loadedAtlases: [],
+    failedAssets: [],
+    missingCardIdsObserved: new Set(),
+    animationsRegistered: 0
+  };
+
+  class PreloadScene extends Phaser.Scene {
+    constructor() {
+      super({ key: "PreloadScene" });
+    }
+
+    preload() {
+      this.load.on("loaderror", (file) => {
+        assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
+      });
+
+      this.load.image("arena_bg", "env/arena_isometric_ftth.jpg");
+      for (const spec of ATLAS_SPECS) {
+        this.load.atlas(spec.key, spec.img, spec.json);
+      }
+      this.load.json("asset_manifest", "asset_manifest.json");
+    }
+
+    create() {
+      if (this.textures.exists("arena_bg")) {
+        assetDiagnostics.loadedAtlases.push("arena_bg");
+      }
+      for (const spec of ATLAS_SPECS) {
+        if (this.textures.exists(spec.key)) {
+          assetDiagnostics.loadedAtlases.push(spec.key);
+        } else {
+          assetDiagnostics.failedAssets.push(spec.key);
+        }
+      }
+
+      this.registerCharacterAnimations();
+      this.registerVfxAnimations();
+      this.emitVerificationReport();
+
+      this.scene.start("ArenaScene");
+    }
+
+    registerCharacterAnimations() {
+      let count = 0;
+      for (const [cardId, cfg] of Object.entries(UNIT_SPRITE_CONFIG)) {
+        if (!cfg.states || !this.textures.exists(cfg.atlas)) continue;
+        const tex = this.textures.get(cfg.atlas);
+        for (const [stateName, frameNames] of Object.entries(cfg.states)) {
+          const validFrames = frameNames
+            .filter((fn) => tex.has(fn))
+            .map((fn) => ({ key: cfg.atlas, frame: fn }));
+          if (validFrames.length === 0) continue;
+          const animKey = `${cardId}_${stateName}`;
+          const frameRate =
+            stateName === "RUN" ? 13 :
+            stateName === "WALK" ? 10 :
+            stateName === "ATTACK" ? 14 :
+            stateName === "SPECIAL" ? 14 :
+            stateName === "DAMAGE" ? 12 : 8;
+          if (!this.anims.exists(animKey)) {
+            this.anims.create({
+              key: animKey,
+              frames: validFrames,
+              frameRate,
+              repeat: (stateName === "IDLE" || stateName === "WALK" || stateName === "RUN") ? -1 : 0
+            });
+            count++;
+          }
+        }
+      }
+
+      // Rolling drum animation for spells (CABLE_DRUM_LOG / BARBARIAN_BARREL_VAN)
+      if (this.textures.exists("structures_vehicles_atlas") && !this.anims.exists("ROLLING_CABLE_DRUM")) {
+        this.anims.create({
+          key: "ROLLING_CABLE_DRUM",
+          frames: [0, 1, 2, 3].map((i) => ({ key: "structures_vehicles_atlas", frame: `cable_drum_log_${i}` })),
+          frameRate: 14,
+          repeat: -1
+        });
+        count++;
+      }
+
+      assetDiagnostics.animationsRegistered += count;
+    }
+
+    registerVfxAnimations() {
+      if (!this.textures.exists("vfx_atlas")) return;
+      const tex = this.textures.get("vfx_atlas");
+      const vfxSets = [
+        { key: "vfx_fire", prefix: "vfx_fire_", max: 9, fps: 18, repeat: 0 },
+        { key: "vfx_arc", prefix: "vfx_arc_", max: 7, fps: 20, repeat: 0 },
+        { key: "vfx_ice", prefix: "vfx_ice_", max: 8, fps: 14, repeat: -1 },
+        { key: "vfx_poison", prefix: "vfx_poison_", max: 8, fps: 12, repeat: -1 },
+        { key: "vfx_rage", prefix: "vfx_rage_", max: 8, fps: 14, repeat: -1 },
+        { key: "vfx_spark", prefix: "vfx_spark_", max: 8, fps: 18, repeat: 0 }
+      ];
+      let count = 0;
+      for (const vs of vfxSets) {
+        const frames = [];
+        for (let i = 0; i < vs.max; i++) {
+          const fn = `${vs.prefix}${i}`;
+          if (tex.has(fn)) frames.push({ key: "vfx_atlas", frame: fn });
+        }
+        if (frames.length > 0 && !this.anims.exists(vs.key)) {
+          this.anims.create({
+            key: vs.key,
+            frames,
+            frameRate: vs.fps,
+            repeat: vs.repeat
+          });
+          count++;
+        }
+      }
+      assetDiagnostics.animationsRegistered += count;
+    }
+
+    emitVerificationReport() {
+      const manifest = this.cache.json.get("asset_manifest") || {};
+      const report = {
+        loadedAtlases: assetDiagnostics.loadedAtlases,
+        failedAssets: assetDiagnostics.failedAssets,
+        animationsRegistered: assetDiagnostics.animationsRegistered,
+        manifestEntities: (manifest.entities || []).length,
+        missingEntities: (manifest.entities || []).filter((e) => e.status === "MISSING").map((e) => e.id),
+        partialEntities: (manifest.entities || []).filter((e) => e.status === "LOADED_PARTIAL").map((e) => e.id),
+        runtimeMissingObserved: Array.from(assetDiagnostics.missingCardIdsObserved)
+      };
+      if (window.AndroidBridge && window.AndroidBridge.onAssetsVerified) {
+        window.AndroidBridge.onAssetsVerified(JSON.stringify(report));
+      }
+    }
+  }
+
+  class ArenaScene extends Phaser.Scene {
+    constructor() {
+      super({ key: "ArenaScene" });
+      this.towerNodes = new Map();
+      this.unitNodes = new Map();
+      this.spellZoneNodes = new Map();
+      this.vfxNodes = new Map();
+      this.propSprites = [];
+      this.fiberPulses = [];
+      this.lastPositions = new Map();
+      this.activeGags = [];
+      this.currentLang = "RU";
+      this.lastGlobalGagTime = 0;
+    }
+
+    create() {
+      sceneRef = this;
+      const w = this.scale.width;
+      const h = this.scale.height;
+
+      this.bgImage = this.add.image(w / 2, h / 2, "arena_bg").setDepth(0);
+      this.fitBackground(w, h);
+      this.arenaTintOverlay = this.add.rectangle(w / 2, h / 2, w, h, 0x000000, 0).setDepth(1);
+
+      this.createEnvironmentProps();
+
+      this.laserGfx = this.add.graphics().setDepth(900);
+      this.zoneGfx = this.add.graphics().setDepth(15);
+      this.uiGfx = this.add.graphics().setDepth(1200);
+
+      this.input.on("pointerdown", (pointer) => {
+        const ax = (pointer.x / this.scale.width) * ARENA_W;
+        const ay = (pointer.y / this.scale.height) * ARENA_H;
+        if (window.AndroidBridge && window.AndroidBridge.onArenaTap) {
+          window.AndroidBridge.onArenaTap(ax, ay);
+        }
+      });
+
+      this.scale.on("resize", (gameSize) => {
+        this.fitBackground(gameSize.width, gameSize.height);
+        this.layoutEnvironmentProps();
+        if (latestState) {
+          this.syncBattleState(latestState);
+        }
+      });
+
+      if (window.AndroidBridge && window.AndroidBridge.onPhaserReady) {
+        window.AndroidBridge.onPhaserReady();
+      }
+
+      if (latestState) {
+        this.syncBattleState(latestState);
+      }
+    }
+
+    fitBackground(w, h) {
+      if (!this.bgImage || w <= 0 || h <= 0) return;
+      this.bgImage.setPosition(w / 2, h / 2);
+      this.bgImage.setDisplaySize(w, h);
+      if (this.arenaTintOverlay) {
+        this.arenaTintOverlay.setPosition(w / 2, h / 2);
+        this.arenaTintOverlay.setDisplaySize(w, h);
+      }
+    }
+
+    toScreenX(ax) {
+      return (ax / ARENA_W) * this.scale.width;
+    }
+
+    toScreenY(ay) {
+      return (ay / ARENA_H) * this.scale.height;
+    }
+
+    createEnvironmentProps() {
+      if (!this.textures.exists("structures_vehicles_atlas")) return;
+      const propSpecs = [
+        { frame: "prop_cabinet_0", ax: 1.35, ay: 11.8, scale: 0.24 },
+        { frame: "prop_cabinet_1", ax: 16.65, ay: 18.2, scale: 0.24 },
+        { frame: "prop_manhole_0", ax: 6.75, ay: 11.6, scale: 0.24 },
+        { frame: "prop_manhole_1", ax: 11.25, ay: 18.4, scale: 0.24 }
+      ];
+      for (const ps of propSpecs) {
+        const shadow = this.add.ellipse(0, 0, 42, 18, 0x000000, 0.34).setDepth(5);
+        const sprite = this.add.sprite(0, 0, "structures_vehicles_atlas", ps.frame)
+          .setOrigin(0.5, 0.85)
+          .setScale(ps.scale)
+          .setDepth(8);
+        this.propSprites.push({ spec: ps, shadow, sprite });
+      }
+      this.layoutEnvironmentProps();
+
+      if (this.textures.exists("vfx_atlas")) {
+        for (let i = 0; i < 4; i++) {
+          const p = this.add.sprite(0, 0, "vfx_atlas", "vfx_arc_0")
+            .setScale(0.22)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setAlpha(0.75)
+            .setDepth(12);
+          this.fiberPulses.push(p);
+        }
+      }
+    }
+
+    layoutEnvironmentProps() {
+      const unitPx = Math.min(this.scale.width / ARENA_W, this.scale.height / ARENA_H);
+      for (const item of this.propSprites) {
+        const sx = this.toScreenX(item.spec.ax);
+        const sy = this.toScreenY(item.spec.ay);
+        item.shadow.setPosition(sx, sy + 2);
+        item.sprite.setPosition(sx, sy);
+        item.sprite.setScale((unitPx / 46) * item.spec.scale);
+      }
+    }
+
+    syncBattleState(state) {
+      if (!state || !this.scene.isActive()) return;
+      this.currentLang = state.lang === "IT" ? "IT" : "RU";
+      const sx = this.scale.width / ARENA_W;
+      const sy = this.scale.height / ARENA_H;
+      const unitPx = (sx + sy) * 0.5;
+
+      if (state.arenaTintHex && state.arenaTintAlpha > 0) {
+        this.arenaTintOverlay.setFillStyle(state.arenaTintHex, state.arenaTintAlpha);
+      } else {
+        this.arenaTintOverlay.setFillStyle(0x000000, 0);
+      }
+
+      const pulsePhase = state.fiberPulsePhase || 0;
+      const trenchMidY = this.toScreenY(15.0);
+      this.fiberPulses.forEach((p, idx) => {
+        const frac = (pulsePhase + idx * 0.25) % 1.0;
+        const px = (idx % 2 === 0 ? frac : 1 - frac) * this.scale.width;
+        const py = trenchMidY + (idx % 2 === 0 ? -4 : 4);
+        p.setPosition(px, py);
+        p.setTint(idx % 2 === 0 ? 0x22d3ee : 0xf97316);
+      });
+
+      this.syncDeploymentZones(state, sx, sy, unitPx);
+      this.syncTowers(state.towers || [], sx, sy, unitPx, state);
+      this.syncUnits(state.units || [], sx, sy, unitPx);
+      this.syncSpellZones(state.spellZones || [], sx, sy, unitPx);
+      this.syncVfx(state.vfx || [], sx, sy, unitPx);
+    }
+
+    syncDeploymentZones(state, sx, sy, unitPx) {
+      this.zoneGfx.clear();
+      if (!state.previewCardId) return;
+
+      const isSpellOrAnywhere = !!state.previewDeployAnywhere;
+      if (!isSpellOrAnywhere) {
+        this.zoneGfx.fillStyle(0x38bdf8, 0.16);
+        this.zoneGfx.fillRect(0, 16.3 * sy, this.scale.width, (ARENA_H - 16.3) * sy);
+        this.zoneGfx.lineStyle(2, 0x38bdf8, 0.55);
+        this.zoneGfx.strokeRect(2, 16.3 * sy, this.scale.width - 4, (ARENA_H - 16.3) * sy - 2);
+
+        this.zoneGfx.fillStyle(0xef4444, 0.12);
+        this.zoneGfx.fillRect(0, 0, this.scale.width, 14.2 * sy);
+      }
+
+      if (state.dragPos) {
+        const cx = state.dragPos.x * sx;
+        const cy = state.dragPos.y * sy;
+        const r = Math.max(1.2, state.previewSplash || 1.2) * unitPx;
+        const color = state.dragValid ? 0x38bdf8 : 0xef4444;
+        this.zoneGfx.fillStyle(color, 0.22);
+        this.zoneGfx.fillCircle(cx, cy, r);
+        this.zoneGfx.lineStyle(2.5, color, 0.9);
+        this.zoneGfx.strokeCircle(cx, cy, r);
+      }
+    }
+
+    syncTowers(towers, sx, sy, unitPx, state) {
+      const seenIds = new Set();
+      const anyUramakiAlive = towers.some((tw) => tw.towerStyle === "URAMAKI" && !tw.destroyed);
+      const defeatAnim = (state && typeof state.samuraiDefeatAnim === "number") ? state.samuraiDefeatAnim : -1;
+      const restoresUsed = (state && typeof state.sushiRestoresUsed === "number") ? state.sushiRestoresUsed : 0;
+      const nowSec = this.time.now * 0.001;
+
+      for (const t of towers) {
+        seenIds.add(t.id);
+        let node = this.towerNodes.get(t.id);
+        const px = t.x * sx;
+        const py = t.y * sy;
+        const isArlo = t.kind === "ARLO";
+        const isUramaki = t.towerStyle === "URAMAKI";
+        const isSamuraiCastle = t.towerStyle === "SAMURAI_CASTLE";
+        const scaleMult = (unitPx / 23.0) * (isArlo ? 0.66 : 0.52);
+
+        if (!node) {
+          const shadow = this.add.ellipse(px, py + 10, isArlo ? 110 : 84, isArlo ? 42 : 34, 0x000000, 0.42);
+          const hasSushi = this.textures.exists("sushi_atlas");
+          const hasStruct = this.textures.exists("structures_vehicles_atlas");
+          let sprite = null;
+          let samuraiOverlay = null;
+          let chestOverlay = null;
+          let shieldRing = null;
+          let missingLabel = null;
+
+          if ((isUramaki || isSamuraiCastle) && hasSushi) {
+            const frame = isSamuraiCastle ? "samurai_castle_0" : "uramaki_tower_0";
+            sprite = this.add.sprite(px, py, "sushi_atlas", frame).setOrigin(0.5, 0.74);
+            if (isSamuraiCastle) {
+              samuraiOverlay = this.add.sprite(px, py - 24, "sushi_atlas", "samurai_0").setOrigin(0.5, 0.80);
+              chestOverlay = this.add.sprite(px, py + 8, "sushi_atlas", "sushi_chest_0").setOrigin(0.5, 0.65).setVisible(false);
+              shieldRing = this.add.ellipse(px, py - 8, 96, 62, 0xfacc15, 0.08).setStrokeStyle(2.5, 0xfacc15, 0.75).setVisible(false);
+            }
+          } else if (hasStruct) {
+            const frame = t.team === "PLAYER"
+              ? (isArlo ? "tower_roe_blue_0" : "tower_roe_blue_1")
+              : (isArlo ? "tower_arlo_red_0" : "tower_arlo_red_2");
+            sprite = this.add.sprite(px, py, "structures_vehicles_atlas", frame).setOrigin(0.5, 0.74);
+          } else {
+            missingLabel = this.add.text(px, py, `[MISSING: ${t.id}]`, {
+              fontSize: "10px",
+              color: "#f87171",
+              backgroundColor: "#0f172acc",
+              padding: { x: 4, y: 2 }
+            }).setOrigin(0.5);
+          }
+
+          const barBg = this.add.rectangle(px, py - 46, 56, 7, 0x0a0d1c).setStrokeStyle(1, 0x334155);
+          const barFill = this.add.rectangle(px - 27, py - 46, 54, 5, t.team === "PLAYER" ? 0x38bdf8 : 0xef4444).setOrigin(0, 0.5);
+          const hpText = this.add.text(px, py - 57, `${t.hp}`, {
+            fontFamily: "sans-serif",
+            fontSize: "11px",
+            fontStyle: "bold",
+            color: "#ffffff",
+            stroke: "#0a0d1c",
+            strokeThickness: 3
+          }).setOrigin(0.5);
+
+          const tagText = this.add.text(px, py + 14, t.label || (isArlo ? "ARLO" : "ROE"), {
+            fontFamily: "sans-serif",
+            fontSize: "10px",
+            fontStyle: "bold",
+            color: "#fde047",
+            stroke: "#0a0d1c",
+            strokeThickness: 3
+          }).setOrigin(0.5);
+
+          node = { shadow, sprite, samuraiOverlay, chestOverlay, shieldRing, missingLabel, barBg, barFill, hpText, tagText, wasDestroyed: false };
+          this.towerNodes.set(t.id, node);
+        }
+
+        const depth = py + (isArlo ? 2 : 0);
+        node.shadow.setPosition(px, py + 8).setDepth(depth - 1);
+        if (node.sprite) {
+          const pulseScale = 1 + Math.sin(nowSec * 3.0 + px) * 0.015;
+          node.sprite.setPosition(px, py).setScale(scaleMult * pulseScale, scaleMult).setDepth(depth);
+          if (isUramaki && this.textures.exists("sushi_atlas")) {
+            node.sprite.setFrame(t.hp < t.maxHp * 0.5 ? "uramaki_tower_1" : "uramaki_tower_0");
+          } else if (isSamuraiCastle && this.textures.exists("sushi_atlas")) {
+            node.sprite.setFrame(restoresUsed > 0 ? "samurai_castle_1" : "samurai_castle_0");
+          } else if (this.textures.exists("structures_vehicles_atlas")) {
+            const pulseFrame = Math.floor(nowSec * 3) % 2;
+            const prefix = t.team === "PLAYER" ? "tower_roe_blue_" : "tower_arlo_red_";
+            const baseIdx = isArlo ? 0 : 2;
+            node.sprite.setFrame(prefix + (baseIdx + pulseFrame));
+          }
+          if (t.destroyed) {
+            node.sprite.setTint(0x334155).setAlpha(0.35);
+            if (!node.wasDestroyed && this.anims.exists("vfx_fire")) {
+              this.spawnOneShotVfx("vfx_fire", px, py - 10, 1.4);
+            }
+          } else if (t.hitFlash > 0) {
+            node.sprite.setTint(0xfef08a).setAlpha(1);
+          } else if (t.freeze > 0) {
+            node.sprite.setTint(0x67e8f9).setAlpha(1);
+          } else {
+            node.sprite.clearTint().setAlpha(1);
+          }
+        }
+        if (node.samuraiOverlay) {
+          const sScale = (unitPx / 22.0) * 0.56;
+          node.samuraiOverlay.setPosition(px, py - 34 * (unitPx / 25)).setScale(sScale).setDepth(depth + 3);
+          if (defeatAnim >= 0) {
+            node.samuraiOverlay.setFrame("samurai_5");
+            node.samuraiOverlay.setAlpha(Math.max(0.25, 1.0 - defeatAnim * 0.65));
+            node.samuraiOverlay.setAngle(defeatAnim * 26);
+            if (node.chestOverlay) {
+              node.chestOverlay.setVisible(true).setPosition(px, py + 8).setScale(sScale * (0.7 + defeatAnim * 0.45)).setDepth(depth + 4);
+              node.chestOverlay.setFrame(Math.floor(nowSec * 4) % 2 === 0 ? "sushi_chest_0" : "sushi_chest_1");
+            }
+          } else if (t.destroyed) {
+            node.samuraiOverlay.setVisible(false);
+          } else {
+            node.samuraiOverlay.setVisible(true).setAlpha(1).setAngle(0);
+            const samFrame = restoresUsed > 0 ? (Math.floor(nowSec * 3) % 2 === 0 ? "samurai_4" : "samurai_2")
+              : (Math.floor(nowSec * 2.5) % 2 === 0 ? "samurai_0" : "samurai_1");
+            node.samuraiOverlay.setFrame(samFrame);
+            if (node.chestOverlay) node.chestOverlay.setVisible(false);
+          }
+        }
+        if (node.shieldRing) {
+          node.shieldRing.setPosition(px, py - 8).setVisible(isSamuraiCastle && anyUramakiAlive && !t.destroyed && defeatAnim < 0).setDepth(depth + 2);
+        }
+        node.wasDestroyed = !!t.destroyed;
+
+        const frac = Math.max(0, Math.min(1, t.hp / Math.max(1, t.maxHp)));
+        const barW = isArlo ? 74 : 58;
+        const barY = py - (isArlo ? 92 : 76) * (unitPx / 32);
+        node.barBg.setVisible(!t.destroyed).setPosition(px, barY).setDisplaySize(barW + 2, 7).setDepth(1050);
+        node.barFill.setVisible(!t.destroyed).setPosition(px - barW / 2, barY).setDisplaySize(Math.max(0.1, barW * frac), 5).setDepth(1051);
+        node.hpText.setVisible(!t.destroyed).setPosition(px, barY - 10).setText(`${t.hp}`).setDepth(1052);
+        node.tagText.setVisible(!t.destroyed).setPosition(px, py + 14).setDepth(1052);
+      }
+
+      for (const [id, node] of this.towerNodes.entries()) {
+        if (!seenIds.has(id)) {
+          node.shadow.destroy();
+          node.sprite?.destroy();
+          node.samuraiOverlay?.destroy();
+          node.chestOverlay?.destroy();
+          node.shieldRing?.destroy();
+          node.missingLabel?.destroy();
+          node.barBg.destroy();
+          node.barFill.destroy();
+          node.hpText.destroy();
+          node.tagText.destroy();
+          this.towerNodes.delete(id);
+        }
+      }
+    }
+
+    resolveDirection(dx, dy, facingUp) {
+      const vx = Math.abs(dx) < 0.002 ? 0 : dx;
+      const vy = Math.abs(dy) < 0.002 ? (facingUp ? -0.1 : 0.1) : dy;
+      const angle = Math.atan2(vy, vx) * (180 / Math.PI);
+      if (angle >= -22.5 && angle < 22.5) return { dir: "E", flipX: false };
+      if (angle >= 22.5 && angle < 67.5) return { dir: "SE", flipX: false };
+      if (angle >= 67.5 && angle < 112.5) return { dir: "S", flipX: false };
+      if (angle >= 112.5 && angle < 157.5) return { dir: "SW", flipX: true };
+      if (angle >= 157.5 || angle < -157.5) return { dir: "W", flipX: true };
+      if (angle >= -157.5 && angle < -112.5) return { dir: "NW", flipX: true };
+      if (angle >= -112.5 && angle < -67.5) return { dir: "N", flipX: false };
+      return { dir: "NE", flipX: false };
+    }
+
+    resolveAnimState(u, speedSq) {
+      if (u.hp <= 0) return "DEATH";
+      if (u.hitFlash > 0.06 && u.stun <= 0) return "DAMAGE";
+      if (u.jumpProgress >= 0 || u.haste > 0) return "SPECIAL";
+      if (u.attackRecoil > 0) return "ATTACK";
+      if (speedSq > 0.0035) return "RUN";
+      if (speedSq > 0.00012) return "WALK";
+      return "IDLE";
+    }
+
+    pickGagForCard(cardId, eventType) {
+      const it = this.currentLang === "IT";
+      if (eventType === "JUMP") {
+        const lines = it
+          ? ["HOP-LA! PARKOUR!", "PONTE? NO GRAZIE!"]
+          : ["ОП-ЛЯ! ПАРКУР!", "МОСТ ДЛЯ СЛАБАКОВ!"];
+        return lines[Math.floor(Math.random() * lines.length)];
+      }
+      if (eventType === "DEATH") {
+        const lines = it
+          ? ["PAUSA CAFFÈ!", "CHIAMATE LO STAGISTA!", "SPRECATOOO!", "BATTERIA 0%..."]
+          : ["УШЁЛ НА ОБЕД...", "ЗОВИТЕ СТАЖЁРА!", "СПИСАЛИ В УТИЛЬ!", "СИНЕЙ ИЗОЛЕНТОЙ!"];
+        return lines[Math.floor(Math.random() * lines.length)];
+      }
+      const mapRu = {
+        BRUCE: ["ГАВ-ОПТИКА!", "НЕ КУСАЙ КАБЕЛЬ!", "ГДЕ СОСИСКА?!"],
+        UZK_CREW: ["ЗАБЫЛ ОБЖАТЬ!", "Я НА ПОЛСТАВКИ!", "ОЙ, НЕ ТОТ ПРОВОД!"],
+        CRIMP_SKELETONS: ["ЗАБЫЛ ОБЖАТЬ!", "ГДЕ РАЗЪЁМ?!", "КЛЕЩИ ЗАЕЛИ!"],
+        SHIELD_NIKO: ["БЕЗ КАСКИ НЕ ПУЩУ!", "ОХРАНА ТРУДА!", "ШТРАФ ПО ТБ!"],
+        GOLDEN_FOREMAN: ["ПРЕМИЯ БУДЕТ?", "МАСТЕР НА МЕСТЕ!", "ЖИЛЕТ ЗАСТЕГНИ!"],
+        SUMITOMO_WELDER: ["0.01 дБ ИДЕАЛ!", "ПАЯЛЬНИК ЖЖЁТ!", "ВАРИМ НАМЕРТВО!"],
+        BOSCH_HAMMER: ["ЩА ПРОБУРИМ!", "ПОПАЛ В ТРУБУ!", "ПЕРФОРАТОР В БОЙ!"],
+        SHOVEL_KNIGHT: ["КОПАЕМ ДО МЕТРО!", "ЛОПАТА НА ПЕРЕВЕС!"],
+        MINER_MOLE: ["ТУТ МЕТРО?", "ВЫЛЕЗ У СОСЕДЕЙ!"],
+        HYDRO_JET_MINER: ["ГИДРО-ДУШ!", "ПОДКОП ПОД БАЗУ!"],
+        DUCATO_VAN: ["БИП-БИП, ЧАЙНИКИ!", "ПАРКОВКА НА ГАЗОНЕ!"],
+        EXCAVATOR_GOLEM: ["СОЛЯРА КОНЧАЕТСЯ!", "СНОСИМ ЗАБОР!"],
+        MEGA_EXCAVATOR: ["КОВШ ПО КАСКО!", "ДОРОГУ ТЕХНИКЕ!"],
+        PEKKA_EXCAVATOR: ["БАБОЧКА-А-А?!", "МЕТАЛЛОЛОМ СЮДА!"],
+        GIANT_SKELETON_BOMB: ["ЩА КАК БАХНЕТ!", "ПОСЫЛКА С СЮРПРИЗОМ!"],
+        OPTIC_LUMBERJACK: ["ДВОЙНОЙ ЭСПРЕССО!", "КОФЕЕЕК!!"],
+        ELECTRO_WIZARD_TECH: ["220В В ПОДАРОК!", "НЕ ТРОГАЙ НОЛЬ!"],
+        SPARKY_GEN: ["ФАЗА НА КОРПУСЕ!", "ЗАРЯЖЕНО 100%!"],
+        ELECTRO_GIANT_TESLA: ["Я - ЛЭП!", "БЬЁТ ТОКОМ!"],
+        ICE_TECH_MAGE: ["ХОЛОДНЕЕ ТЁЩИ!", "РОУТЕР ЗАВИС!"],
+        ICE_COOLER_GOLEM: ["СВЕЖАК -40°C!", "МОРОЗИМ ТРАФИК!"],
+        MUSKETEER_OTDR: ["ЛИНК ПОЙМАН!", "СИГНАЛ 100%!"],
+        SNIPER_VIKTOR: ["360 NO-SCOPE!", "В ЯБЛОЧКО!"],
+        LASER_PRINCESS: ["ДОСТАНУ ИЗДАЛЕКА!", "ПРИЦЕЛ НА БАШНЮ!"],
+        DRONE_MINI: ["БАТАРЕЙКА 4%!", "ВЖУХ-ДОСТАВКА!"],
+        AIR_DRONES_PACK: ["СБРОС БУХТЫ!", "ОСТОРОЖНО, ДРОНЫ!"],
+        BALLOON_ZEPPELIN: ["ПОСЫЛКА СВЕРХУ!", "БОМБА ПОШЛА!"],
+        WASABI_SAMURAI: ["ОСТРОЕ ВАСАБИ!", "БАНЗАЙ ЗА ОБЕД!"],
+        ONIGIRI_GOLEM: ["РИСОВЫЙ ТАНК!", "КТО СЪЕЛ СОУС?!"],
+        SUSHI_MAKI_IMP: ["РОЛЛЫ СТЫНУТ!", "ПАЛОЧКИ К БОЮ!"],
+        SOY_BOMBER: ["СОЕВЫЙ ЗАЛП!", "МАРИНАД В ЛИЦО!"],
+        FIBER_KATANA: ["ОСТРЕЕ ЛАЗЕРА!", "ВЖУХ КАТАНОЙ!"]
+      };
+      const mapIt = {
+        BRUCE: ["BAU-FIBRA!", "NON MORDERE IL CAVO!", "DOV'È LA SALSICCIA?!"],
+        UZK_CREW: ["HO SCORDATO IL RJ45!", "SONO PART-TIME!", "OPS, CAVO SBAGLIATO!"],
+        SHIELD_NIKO: ["NIENTE CASCO? STOP!", "SICUREZZA PRIMA!"],
+        SUMITOMO_WELDER: ["0.01 dB PERFETTO!", "SALDATORE CALDO!"],
+        BOSCH_HAMMER: ["TRAPANO ATTIVO!", "HO PRESO UN TUBO!"],
+        DUCATO_VAN: ["BIP-BIP RAGAZZI!", "PARCHEGGIO SELVAGGIO!"],
+        PEKKA_EXCAVATOR: ["FARFALLINA?!", "SCHIACCIO TUTTO!"],
+        OPTIC_LUMBERJACK: ["DOPPIO ESPRESSO!", "CAFFÈÈÈ!!"],
+        ELECTRO_WIZARD_TECH: ["220V IN OMAGGIO!", "ATTENTI ALLA SCOSSA!"],
+        WASABI_SAMURAI: ["WASABI PICCANTE!", "BANZAI A PRANZO!"]
+      };
+      const dict = it ? mapIt : mapRu;
+      const pool = dict[cardId];
+      if (pool && pool.length > 0) {
+        return pool[Math.floor(Math.random() * pool.length)];
+      }
+      const fallback = it
+        ? ["AVANTI TUTTA!", "FIBRA AL 100%!", "DOV'È IL NASTRO?!", "TURNO INFINITO!"]
+        : ["ГДЕ ИЗОЛЕНТА?!", "ВПЕРЁД ЗА ПРЕМИЕЙ!", "ОПТИКА РУЛИТ!", "СМЕНА БЕЗ ОБЕДА!"];
+      return fallback[Math.floor(Math.random() * fallback.length)];
+    }
+
+    spawnComicGag(x, y, text, team, force) {
+      const nowMs = this.time.now;
+      this.activeGags = this.activeGags.filter((g) => g && g.active);
+      if (!force && (this.activeGags.length >= 3 || nowMs - this.lastGlobalGagTime < 650)) return;
+      if (this.activeGags.length >= 4) return;
+      this.lastGlobalGagTime = nowMs;
+
+      const bg = team === "PLAYER" ? "#fefce8" : "#fff1f2";
+      const borderCol = team === "PLAYER" ? "#0284c7" : "#dc2626";
+      const tilt = (Math.random() - 0.5) * 9;
+      const bubble = this.add.text(x, y, text, {
+        fontFamily: "sans-serif",
+        fontSize: "10px",
+        fontStyle: "bold",
+        color: "#0f172a",
+        backgroundColor: bg,
+        stroke: borderCol,
+        strokeThickness: 1.5,
+        padding: { x: 6, y: 3 }
+      })
+        .setOrigin(0.5)
+        .setDepth(1180)
+        .setAngle(tilt)
+        .setScale(0.35);
+
+      this.activeGags.push(bubble);
+      this.tweens.add({
+        targets: bubble,
+        scaleX: 1.05,
+        scaleY: 1.05,
+        duration: 140,
+        ease: "Back.easeOut",
+        onComplete: () => {
+          if (!bubble.active) return;
+          this.tweens.add({
+            targets: bubble,
+            y: y - 34,
+            alpha: 0,
+            scaleX: 0.94,
+            scaleY: 0.94,
+            delay: 780,
+            duration: 420,
+            ease: "Quad.easeIn",
+            onComplete: () => bubble.destroy()
+          });
+        }
+      });
+    }
+
+    syncUnits(units, sx, sy, unitPx) {
+      const seenUids = new Set();
+      const nowSec = this.time.now * 0.001;
+
+      for (const u of units) {
+        seenUids.add(u.uid);
+        const targetPx = u.x * sx;
+        const targetGroundY = u.y * sy;
+        const prev = this.lastPositions.get(u.uid) || { x: u.x, y: u.y, sx: targetPx, sy: targetGroundY };
+        const dx = u.x - prev.x;
+        const dy = u.y - prev.y;
+
+        // Smooth interpolation for fluid 60 FPS motion between Kotlin engine ticks
+        const distSqScreen = (targetPx - prev.sx) * (targetPx - prev.sx) + (targetGroundY - prev.sy) * (targetGroundY - prev.sy);
+        const px = distSqScreen > 12000 ? targetPx : prev.sx + (targetPx - prev.sx) * 0.55;
+        const groundY = distSqScreen > 12000 ? targetGroundY : prev.sy + (targetGroundY - prev.sy) * 0.55;
+        this.lastPositions.set(u.uid, { x: u.x, y: u.y, sx: px, sy: groundY });
+
+        const hoverBob = u.isFlying ? Math.sin(nowSec * 5.2 + u.uid) * unitPx * 0.16 : 0;
+        const elev = u.jumpProgress >= 0
+          ? Math.sin(u.jumpProgress * Math.PI) * unitPx * 2.25
+          : (u.isFlying ? unitPx * 1.45 + hoverBob : 0);
+        const py = groundY - elev;
+        const dirInfo = this.resolveDirection(dx, dy, u.facingUp);
+        const speedSq = dx * dx + dy * dy;
+        const fsmState = this.resolveAnimState(u, speedSq);
+        const cfg = UNIT_SPRITE_CONFIG[u.cardId];
+        const bossMult = u.isBoss ? 1.28 : 1.0;
+
+        let node = this.unitNodes.get(u.uid);
+        if (!node) {
+          const shadow = this.add.ellipse(px, groundY + 4, 34, 14, 0x000000, 0.42);
+          const teamBadge = this.add.ellipse(px, groundY + 4, 36, 15, 0x000000, 0)
+            .setStrokeStyle(2, u.team === "PLAYER" ? 0x38bdf8 : 0xef4444, 0.88);
+          let sprite = null;
+          let missingBox = null;
+
+          if (cfg && this.textures.exists(cfg.atlas)) {
+            const firstFrame = cfg.states.IDLE[0];
+            sprite = this.add.sprite(px, py, cfg.atlas, firstFrame).setOrigin(0.5, 0.86);
+          } else {
+            if (!assetDiagnostics.missingCardIdsObserved.has(u.cardId)) {
+              assetDiagnostics.missingCardIdsObserved.add(u.cardId);
+              if (window.AndroidBridge && window.AndroidBridge.onMissingAssetObserved) {
+                window.AndroidBridge.onMissingAssetObserved(u.cardId);
+              }
+            }
+            missingBox = this.add.text(px, py - 10, `[MISSING\n${u.cardId}]`, {
+              fontFamily: "monospace",
+              fontSize: "9px",
+              fontStyle: "bold",
+              align: "center",
+              color: u.team === "PLAYER" ? "#7dd3fc" : "#fca5a5",
+              backgroundColor: "#0f172add",
+              padding: { x: 4, y: 2 }
+            }).setOrigin(0.5);
+          }
+
+          const barBg = this.add.rectangle(px, py - 52, 42, 6, 0x0a0d1c);
+          const barFill = this.add.rectangle(px - 20, py - 52, 40, 4, u.isBoss ? 0xfacc15 : (u.team === "PLAYER" ? 0x38bdf8 : 0xef4444)).setOrigin(0, 0.5);
+          const stunStars = this.add.text(px, py - 58, "★ ★ ★", {
+            fontFamily: "sans-serif",
+            fontSize: "12px",
+            fontStyle: "bold",
+            color: "#facc15",
+            stroke: "#0f172a",
+            strokeThickness: 3
+          }).setOrigin(0.5).setVisible(false);
+
+          node = {
+            shadow, teamBadge, sprite, missingBox, barBg, barFill, stunStars,
+            lastAnim: "", cardId: u.cardId, team: u.team, isBoss: !!u.isBoss,
+            lastX: px, lastY: groundY, spawnTime: nowSec, lastGagSec: nowSec - 10,
+            wasJumping: false, lastBaseScale: 1
+          };
+          this.unitNodes.set(u.uid, node);
+
+          // Comedic spawn gag (higher chance for bosses/players)
+          if (Math.random() < (u.isBoss ? 0.95 : 0.42)) {
+            this.spawnComicGag(px, py - 54, this.pickGagForCard(u.cardId, "SPAWN"), u.team, !!u.isBoss);
+            node.lastGagSec = nowSec;
+          }
+        }
+
+        const baseScale = (unitPx / 19.5) * (cfg ? cfg.scale : 0.48) * bossMult;
+        node.lastBaseScale = baseScale;
+        const ringScale = (unitPx / 22.0) * Math.max(0.85, (cfg ? cfg.scale : 0.48) * 2.15) * bossMult;
+        const depth = groundY + (u.isFlying ? 320 : 10);
+        const shadowScale = (u.isFlying || u.jumpProgress >= 0) ? 0.72 : 1.0;
+        node.shadow.setPosition(px, groundY + 4).setScale(shadowScale * ringScale).setDepth(depth - 2);
+        node.teamBadge.setPosition(px, groundY + 4).setScale(ringScale).setDepth(depth - 1);
+        node.lastX = px;
+        node.lastY = py;
+
+        // Jump gag trigger
+        const isJumping = u.jumpProgress >= 0;
+        if (isJumping && !node.wasJumping && nowSec - node.lastGagSec > 2.5) {
+          this.spawnComicGag(px, py - 60, this.pickGagForCard(u.cardId, "JUMP"), u.team, false);
+          node.lastGagSec = nowSec;
+        }
+        node.wasJumping = isJumping;
+
+        // Attack/special occasional gag
+        if (!isJumping && u.attackRecoil > 0.12 && nowSec - node.lastGagSec > 5.2 && Math.random() < 0.22) {
+          this.spawnComicGag(px, py - 62, this.pickGagForCard(u.cardId, "ATTACK"), u.team, false);
+          node.lastGagSec = nowSec;
+        }
+
+        const headOffset = Math.max(36, 134 * baseScale);
+        if (node.sprite && cfg) {
+          // 2.5D motion juice + cartoon spawn squash & stretch + freeze shiver + haste jitter
+          const phase = nowSec * 6.5 + u.uid * 1.3;
+          let sxScale = baseScale;
+          let syScale = baseScale;
+          let tiltDeg = 0;
+          let xJitter = 0;
+          let yDropOffset = 0;
+
+          const spawnAge = nowSec - node.spawnTime;
+          if (spawnAge < 0.28) {
+            const t = spawnAge / 0.28;
+            const bounce = Math.sin(t * Math.PI);
+            yDropOffset = (1 - t) * -18;
+            sxScale *= (1.0 + bounce * 0.28);
+            syScale *= (1.0 - bounce * 0.20);
+          }
+
+          if (u.jumpProgress >= 0) {
+            const stretch = Math.sin(u.jumpProgress * Math.PI) * 0.18;
+            sxScale *= (1.0 - stretch * 0.45);
+            syScale *= (1.0 + stretch);
+          } else if (fsmState === "IDLE") {
+            const breath = Math.sin(phase * 0.6) * 0.035;
+            sxScale *= (1.0 - breath * 0.5);
+            syScale *= (1.0 + breath);
+          } else if (fsmState === "WALK" || fsmState === "RUN") {
+            const strideBounce = Math.abs(Math.sin(phase)) * 0.055;
+            syScale *= (1.0 + strideBounce);
+            tiltDeg = Math.sin(phase) * (fsmState === "RUN" ? 5.0 : 2.8);
+          } else if (fsmState === "ATTACK") {
+            sxScale *= 1.09;
+            syScale *= 0.94;
+          }
+
+          if (u.freeze > 0) {
+            xJitter = Math.sin(nowSec * 44 + u.uid) * 2.2;
+          } else if (u.haste > 0) {
+            xJitter = Math.sin(nowSec * 52 + u.uid) * 1.6;
+            tiltDeg += Math.cos(nowSec * 36) * 3.0;
+          }
+
+          node.sprite
+            .setPosition(px + xJitter, py + yDropOffset)
+            .setScale(sxScale, syScale)
+            .setAngle(tiltDeg)
+            .setDepth(depth)
+            .setFlipX(dirInfo.flipX);
+
+          const animKey = `${u.cardId}_${fsmState}`;
+          if (this.anims.exists(animKey) && node.lastAnim !== animKey) {
+            node.sprite.play(animKey, true);
+            node.lastAnim = animKey;
+          }
+
+          if (u.hitFlash > 0.10) {
+            node.sprite.setTint(0xfef08a);
+          } else if (u.freeze > 0) {
+            node.sprite.setTint(0x67e8f9);
+          } else if (u.poison > 0) {
+            node.sprite.setTint(0x84cc16);
+          } else if (u.haste > 0) {
+            node.sprite.setTint(0xfde047);
+          } else if (u.isClone) {
+            node.sprite.setTint(0x38bdf8).setAlpha(0.75);
+          } else {
+            node.sprite.clearTint().setAlpha(1);
+          }
+        } else if (node.missingBox) {
+          node.missingBox.setPosition(px, py - 10).setDepth(depth);
+        }
+
+        const bw = Math.max(32, 60 * baseScale);
+        const barY = py - headOffset;
+        const hpFrac = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
+        node.barBg.setPosition(px, barY).setDisplaySize(bw + 2, 6).setDepth(1040);
+        node.barFill.setPosition(px - bw / 2, barY).setDisplaySize(Math.max(0.1, bw * hpFrac), 4).setDepth(1041);
+
+        if (u.stun > 0) {
+          node.stunStars
+            .setVisible(true)
+            .setPosition(px + Math.sin(nowSec * 8) * 6, barY - 12 + Math.cos(nowSec * 8) * 2.5)
+            .setAngle(Math.sin(nowSec * 7) * 14)
+            .setDepth(1045);
+        } else {
+          node.stunStars.setVisible(false);
+        }
+      }
+
+      // Smooth comedic death collapse or cartoon spin-out for defeated units
+      for (const [uid, node] of this.unitNodes.entries()) {
+        if (!seenUids.has(uid)) {
+          if (this.anims.exists("vfx_spark")) {
+            this.spawnOneShotVfx("vfx_spark", node.lastX, node.lastY - 16, 0.92);
+          }
+          if (Math.random() < (node.isBoss ? 0.95 : 0.24)) {
+            this.spawnComicGag(node.lastX, node.lastY - 46, this.pickGagForCard(node.cardId, "DEATH"), node.team, node.isBoss);
+          }
+          if (node.sprite) {
+            const deadSprite = node.sprite;
+            if (Math.random() < 0.5) {
+              // Cartoon pancake flatten
+              this.tweens.add({
+                targets: deadSprite,
+                alpha: 0,
+                scaleY: deadSprite.scaleY * 0.22,
+                scaleX: deadSprite.scaleX * 1.52,
+                duration: 240,
+                ease: "Quad.easeOut",
+                onComplete: () => deadSprite.destroy()
+              });
+            } else {
+              // Cartoon comic spin-launch
+              this.tweens.add({
+                targets: deadSprite,
+                alpha: 0,
+                y: deadSprite.y - 34,
+                angle: deadSprite.angle + (Math.random() < 0.5 ? 240 : -240),
+                scaleX: deadSprite.scaleX * 0.55,
+                scaleY: deadSprite.scaleY * 0.55,
+                duration: 280,
+                ease: "Quad.easeOut",
+                onComplete: () => deadSprite.destroy()
+              });
+            }
+          }
+          node.shadow.destroy();
+          node.teamBadge.destroy();
+          node.missingBox?.destroy();
+          node.barBg.destroy();
+          node.barFill.destroy();
+          node.stunStars?.destroy();
+          this.unitNodes.delete(uid);
+          this.lastPositions.delete(uid);
+        }
+      }
+    }
+
+    syncSpellZones(zones, sx, sy, unitPx) {
+      const seen = new Set();
+      for (const z of zones) {
+        seen.add(z.id);
+        const px = z.x * sx;
+        const py = z.y * sy;
+        let node = this.spellZoneNodes.get(z.id);
+        if (!node) {
+          // Rolling 3D cable drum / barrel projectiles
+          if ((z.cardId === "CABLE_DRUM_LOG" || z.cardId === "BARBARIAN_BARREL_VAN") &&
+              this.textures.exists("structures_vehicles_atlas")) {
+            const drum = this.add.sprite(px, py - 6, "structures_vehicles_atlas", "cable_drum_log_0")
+              .setScale((unitPx / 22) * 0.54)
+              .setDepth(py + 20);
+            if (this.anims.exists("ROLLING_CABLE_DRUM")) {
+              drum.play("ROLLING_CABLE_DRUM");
+            }
+            node = { sprite: drum, isSolid: true };
+            this.spellZoneNodes.set(z.id, node);
+          } else {
+            let animKey = "vfx_rage";
+            let tint = 0xffffff;
+            if (z.cardId === "NITROGEN_FREEZE") animKey = "vfx_ice";
+            else if (z.cardId === "EPOXY_POISON" || z.cardId === "GOBLIN_CURSE_BUG") animKey = "vfx_poison";
+            else if (z.cardId === "ESPRESSO_RAGE") animKey = "vfx_rage";
+            else if (z.cardId === "HEAL_THERMOS" || z.cardId === "ROYAL_SHIELD_DOME") { animKey = "vfx_rage"; tint = 0x4ade80; }
+            else if (z.cardId === "VACUUM_TORNADO") { animKey = "vfx_rage"; tint = 0x38bdf8; }
+            else if (z.cardId === "EARTHQUAKE_TRENCH") { animKey = "vfx_fire"; tint = 0xd97706; }
+            else if (z.cardId === "TRENCH_GRAVEYARD" || z.cardId === "VOID_ATTENUATOR") { animKey = "vfx_poison"; tint = 0xa855f7; }
+            else if (z.cardId === "THERMAL_SMOKE") { animKey = "vfx_poison"; tint = 0x94a3b8; }
+            else if (z.cardId === "STATIC_FIELD") { animKey = "vfx_arc"; tint = 0x22d3ee; }
+            else if (z.cardId === "OPTIC_PRISM") { animKey = "vfx_rage"; tint = 0xec4899; }
+
+            const sprite = this.textures.exists("vfx_atlas")
+              ? this.add.sprite(px, py, "vfx_atlas", `${animKey}_0`)
+                  .setBlendMode(Phaser.BlendModes.ADD)
+                  .setDepth(25)
+                  .setTint(tint)
+              : null;
+            if (sprite && this.anims.exists(animKey)) {
+              sprite.play(animKey);
+            }
+            node = { sprite, isSolid: false };
+            this.spellZoneNodes.set(z.id, node);
+          }
+        }
+        if (node.sprite) {
+          if (node.isSolid) {
+            node.sprite.setPosition(px, py - 6).setScale((unitPx / 22) * 0.54).setDepth(py + 20);
+          } else {
+            const targetScale = (z.radius * unitPx * 2.0) / 128;
+            node.sprite.setPosition(px, py).setScale(Math.max(0.5, targetScale)).setAlpha(0.82);
+          }
+        }
+      }
+
+      for (const [id, node] of this.spellZoneNodes.entries()) {
+        if (!seen.has(id)) {
+          node.sprite?.destroy();
+          this.spellZoneNodes.delete(id);
+        }
+      }
+    }
+
+    syncVfx(vfxList, sx, sy, unitPx) {
+      this.laserGfx.clear();
+      const seen = new Set();
+
+      for (const v of vfxList) {
+        if (v.kind === "LASER") {
+          const x1 = v.fromX * sx, y1 = v.fromY * sy;
+          const x2 = v.toX * sx, y2 = v.toY * sy;
+          const alpha = Math.max(0, 1 - v.progress);
+          if (v.electric) {
+            const mx = (x1 + x2) * 0.5 + Math.sin(v.progress * 24) * 10;
+            const my = (y1 + y2) * 0.5 - 8;
+            this.laserGfx.lineStyle(5, 0x22d3ee, alpha * 0.85);
+            this.laserGfx.beginPath();
+            this.laserGfx.moveTo(x1, y1);
+            this.laserGfx.lineTo(mx, my);
+            this.laserGfx.lineTo(x2, y2);
+            this.laserGfx.strokePath();
+            this.laserGfx.lineStyle(2, 0xffffff, alpha);
+            this.laserGfx.beginPath();
+            this.laserGfx.moveTo(x1, y1);
+            this.laserGfx.lineTo(mx, my);
+            this.laserGfx.lineTo(x2, y2);
+            this.laserGfx.strokePath();
+          } else {
+            const col = v.isPlayer ? 0x38bdf8 : 0xff2e63;
+            this.laserGfx.lineStyle(4, col, alpha);
+            this.laserGfx.lineBetween(x1, y1, x2, y2);
+            this.laserGfx.lineStyle(1.5, 0xffffff, alpha);
+            this.laserGfx.lineBetween(x1, y1, x2, y2);
+          }
+          continue;
+        }
+
+        seen.add(v.id);
+        let node = this.vfxNodes.get(v.id);
+        const px = v.x * sx;
+        const py = v.y * sy;
+
+        if (!node) {
+          if (v.kind === "TEXT") {
+            const txt = this.add.text(px, py, v.text || "", {
+              fontFamily: "sans-serif",
+              fontSize: v.isCrit ? "15px" : "12px",
+              fontStyle: "bold",
+              color: v.isCrit ? "#facc15" : "#ffffff",
+              stroke: "#0a0d1c",
+              strokeThickness: 3.5
+            }).setOrigin(0.5).setDepth(1150);
+            node = { type: "TEXT", obj: txt };
+          } else if (v.kind === "RING" && this.textures.exists("vfx_atlas")) {
+            const animKey =
+              v.color === "ICE_BLUE" ? "vfx_ice" :
+              v.color === "POISON_GREEN" ? "vfx_poison" :
+              v.color === "RAGE_PURPLE" || v.color === "ATTENUATION_PURPLE" || v.color === "CHAOS_VIOLET" ? "vfx_rage" :
+              v.color === "OTDR_CYAN" ? "vfx_arc" : "vfx_fire";
+            const sp = this.add.sprite(px, py, "vfx_atlas", `${animKey}_0`)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setDepth(950);
+            if (this.anims.exists(animKey)) sp.play(animKey);
+            let label = null;
+            if (v.label) {
+              label = this.add.text(px, py - 24, v.label, {
+                fontFamily: "sans-serif",
+                fontSize: "13px",
+                fontStyle: "bold",
+                color: "#fde047",
+                stroke: "#0a0d1c",
+                strokeThickness: 4
+              }).setOrigin(0.5).setDepth(1155);
+            }
+            node = { type: "RING", obj: sp, label };
+          } else if (v.kind === "PARTICLE" && this.textures.exists("vfx_atlas")) {
+            const frame =
+              v.pKind === "ELECTRIC_SPARK" ? "vfx_arc_1" :
+              v.pKind === "ICE_SHARD" ? "vfx_ice_1" :
+              v.pKind === "POISON_BUBBLE" ? "vfx_poison_1" :
+              v.pKind === "EXPLOSION_FIRE" ? "vfx_fire_3" : "vfx_spark_2";
+            const sp = this.add.sprite(px, py, "vfx_atlas", frame)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setDepth(920);
+            if (v.pKind === "BLOOD_DROP") sp.setTint(0xdc2626);
+            if (v.pKind === "HEAL_SPARK") sp.setTint(0x4ade80);
+            node = { type: "PARTICLE", obj: sp };
+          }
+          if (node) this.vfxNodes.set(v.id, node);
+        }
+
+        if (node) {
+          const alpha = Math.max(0, 1 - v.progress);
+          if (node.type === "TEXT") {
+            node.obj.setPosition(px, py).setAlpha(alpha);
+          } else if (node.type === "RING") {
+            const scale = Math.max(0.45, ((v.maxRadius || 2.0) * unitPx * 2.1) / 128);
+            node.obj.setPosition(px, py).setScale(scale * (0.65 + 0.4 * v.progress)).setAlpha(alpha);
+            if (node.label) node.label.setPosition(px, py - 24 - v.progress * 14).setAlpha(alpha);
+          } else if (node.type === "PARTICLE") {
+            const pz = (v.z || 0) * unitPx * 0.85;
+            const sc = Math.max(0.18, ((v.size || 0.25) * unitPx * 3.0) / 128);
+            node.obj.setPosition(px, py - pz).setScale(sc).setAlpha(alpha);
+          }
+        }
+      }
+
+      for (const [id, node] of this.vfxNodes.entries()) {
+        if (!seen.has(id)) {
+          node.obj?.destroy();
+          node.label?.destroy();
+          this.vfxNodes.delete(id);
+        }
+      }
+    }
+
+    spawnOneShotVfx(animKey, x, y, scale) {
+      if (!this.textures.exists("vfx_atlas") || !this.anims.exists(animKey)) return;
+      const sp = this.add.sprite(x, y, "vfx_atlas")
+        .setScale(scale)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(980);
+      sp.play(animKey);
+      sp.once("animationcomplete", () => sp.destroy());
+    }
+  }
+
+  const rootEl = document.getElementById("arena-root");
+  const initW = Math.max(300, (rootEl && rootEl.clientWidth) || window.innerWidth || 420);
+  const initH = Math.max(360, (rootEl && rootEl.clientHeight) || window.innerHeight || 680);
+
+  const config = {
+    type: Phaser.AUTO,
+    parent: "arena-root",
+    width: initW,
+    height: initH,
+    transparent: false,
+    backgroundColor: "#0b1120",
+    fps: { target: 60, forceSetTimeOut: false },
+    scale: {
+      mode: Phaser.Scale.RESIZE,
+      autoCenter: Phaser.Scale.CENTER_BOTH
+    },
+    scene: [PreloadScene, ArenaScene]
+  };
+
+  const game = new Phaser.Game(config);
+
+  if (rootEl && typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = Math.floor(entry.contentRect.width);
+        const h = Math.floor(entry.contentRect.height);
+        if (w > 10 && h > 10 && (game.scale.width !== w || game.scale.height !== h)) {
+          game.scale.resize(w, h);
+        }
+      }
+    });
+    ro.observe(rootEl);
+  }
+
+  window.FiberArena = {
+    updateState(jsonStr) {
+      try {
+        latestState = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
+        if (sceneRef) {
+          sceneRef.syncBattleState(latestState);
+        }
+      } catch (e) {
+        console.error("FiberArena.updateState parse error", e);
+      }
+    },
+    getReport() {
+      return {
+        loadedAtlases: assetDiagnostics.loadedAtlases,
+        failedAssets: assetDiagnostics.failedAssets,
+        animationsRegistered: assetDiagnostics.animationsRegistered,
+        missingObserved: Array.from(assetDiagnostics.missingCardIdsObserved),
+        fps: Math.round(game.loop.actualFps || 0)
+      };
+    }
+  };
+})();

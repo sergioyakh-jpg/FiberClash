@@ -1,0 +1,320 @@
+{
+  "frames": {
+    "samurai_0": {
+      "frame": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "samurai_1": {
+      "frame": {"x": 160, "y": 0, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "samurai_2": {
+      "frame": {"x": 320, "y": 0, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "samurai_3": {
+      "frame": {"x": 480, "y": 0, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "samurai_4": {
+      "frame": {"x": 640, "y": 0, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "samurai_5": {
+      "frame": {"x": 800, "y": 0, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "uramaki_tower_0": {
+      "frame": {"x": 960, "y": 0, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "uramaki_tower_1": {
+      "frame": {"x": 1120, "y": 0, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "samurai_castle_0": {
+      "frame": {"x": 0, "y": 160, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "samurai_castle_1": {
+      "frame": {"x": 160, "y": 160, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_chest_0": {
+      "frame": {"x": 320, "y": 160, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_chest_1": {
+      "frame": {"x": 480, "y": 160, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_maki_0": {
+      "frame": {"x": 640, "y": 160, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_maki_1": {
+      "frame": {"x": 800, "y": 160, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_maki_2": {
+      "frame": {"x": 960, "y": 160, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_maki_3": {
+      "frame": {"x": 1120, "y": 160, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_wasabi_0": {
+      "frame": {"x": 0, "y": 320, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_wasabi_1": {
+      "frame": {"x": 160, "y": 320, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_wasabi_2": {
+      "frame": {"x": 320, "y": 320, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_wasabi_3": {
+      "frame": {"x": 480, "y": 320, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_tempura_0": {
+      "frame": {"x": 640, "y": 320, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_tempura_1": {
+      "frame": {"x": 800, "y": 320, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_tempura_2": {
+      "frame": {"x": 960, "y": 320, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_tempura_3": {
+      "frame": {"x": 1120, "y": 320, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_nigiri_0": {
+      "frame": {"x": 0, "y": 480, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_nigiri_1": {
+      "frame": {"x": 160, "y": 480, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_nigiri_2": {
+      "frame": {"x": 320, "y": 480, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_nigiri_3": {
+      "frame": {"x": 480, "y": 480, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_soy_0": {
+      "frame": {"x": 640, "y": 480, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_soy_1": {
+      "frame": {"x": 800, "y": 480, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_soy_2": {
+      "frame": {"x": 960, "y": 480, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_soy_3": {
+      "frame": {"x": 1120, "y": 480, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_onigiri_0": {
+      "frame": {"x": 0, "y": 640, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_onigiri_1": {
+      "frame": {"x": 160, "y": 640, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_onigiri_2": {
+      "frame": {"x": 320, "y": 640, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_onigiri_3": {
+      "frame": {"x": 480, "y": 640, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_matcha_0": {
+      "frame": {"x": 640, "y": 640, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_matcha_1": {
+      "frame": {"x": 800, "y": 640, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_matcha_2": {
+      "frame": {"x": 960, "y": 640, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_matcha_3": {
+      "frame": {"x": 1120, "y": 640, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_katana_0": {
+      "frame": {"x": 0, "y": 800, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_katana_1": {
+      "frame": {"x": 160, "y": 800, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_katana_2": {
+      "frame": {"x": 320, "y": 800, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    },
+    "sushi_katana_3": {
+      "frame": {"x": 480, "y": 800, "w": 160, "h": 160},
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {"x": 0, "y": 0, "w": 160, "h": 160},
+      "sourceSize": {"w": 160, "h": 160}
+    }
+  },
+  "meta": {
+    "app": "FiberClash Pseudo3D Pipeline",
+    "version": "2.0",
+    "image": "sushi_atlas.png",
+    "format": "RGBA8888",
+    "size": {"w": 1280, "h": 960},
+    "scale": "1"
+  }
+}

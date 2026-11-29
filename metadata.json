@@ -1,0 +1,6 @@
+{
+  "name": "Fiber Clash",
+  "description": "Аркадная стратегия в стиле Clash Royale о строительстве и обслуживании оптоволоконных сетей FTTH от команды Tecnici TLC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

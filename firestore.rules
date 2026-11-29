@@ -1,0 +1,374 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPlayerDirectory(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 16 &&
+             data.trophies is int && data.trophies >= 0 &&
+             data.masterLevel is int && data.masterLevel >= 1 && data.masterLevel <= 50 &&
+             data.heroId is string && data.heroId.size() >= 1 && data.heroId.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlayerLookup(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 16 &&
+             data.trophies is int && data.trophies >= 0 &&
+             data.masterLevel is int && data.masterLevel >= 1 && data.masterLevel <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFriendEntry(data) {
+      return data.friendUid is string && data.friendUid.size() >= 1 && data.friendUid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 16 &&
+             data.connectionType is string && (data.connectionType == 'INTERNET' || data.connectionType == 'LAN') &&
+             data.trophies is int && data.trophies >= 0 &&
+             data.masterLevel is int && data.masterLevel >= 1 && data.masterLevel <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 40 &&
+             data.fromFriendCode is string && data.fromFriendCode.size() >= 4 && data.fromFriendCode.size() <= 16 &&
+             data.fromTrophies is int && data.fromTrophies >= 0 &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.status is string && (data.status == 'PENDING' || data.status == 'ACCEPTED' || data.status == 'DECLINED') &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGroup(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 40 &&
+             data.groupCode is string && data.groupCode.size() >= 4 && data.groupCode.size() <= 16 &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.memberUids[0] is string &&
+             data.memberEntries is list && data.memberEntries.size() >= 1 && data.memberEntries.size() <= 30 &&
+             data.memberEntries[0] is string &&
+             data.memberCount is int && data.memberCount == data.memberUids.size() &&
+             data.warMedals is int && data.warMedals >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGroupMessage(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.memberUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMissionLobby(data) {
+      return data.lobbyCode is string && data.lobbyCode.size() >= 4 && data.lobbyCode.size() <= 16 &&
+             data.missionId is string && data.missionId.size() >= 1 && data.missionId.size() <= 40 &&
+             data.missionTitle is string && data.missionTitle.size() >= 1 && data.missionTitle.size() <= 60 &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 &&
+             data.memberUids[0] is string &&
+             data.memberEntries is list && data.memberEntries.size() >= 1 && data.memberEntries.size() <= 4 &&
+             data.memberEntries[0] is string &&
+             data.memberCount is int && data.memberCount == data.memberUids.size() &&
+             data.status is string && (data.status == 'WAITING' || data.status == 'IN_PROGRESS' || data.status == 'COMPLETED') &&
+             data.waveIndex is int && data.waveIndex >= 0 && data.waveIndex <= 10 &&
+             data.bossHp is int && data.bossHp >= 0 &&
+             data.lastEvent is string && data.lastEvent.size() <= 140 &&
+             data.allyActionSeq is int && data.allyActionSeq >= 0 &&
+             data.allyLastAction is string && data.allyLastAction.size() <= 200 &&
+             data.botActionSeq is int && data.botActionSeq >= 0 &&
+             data.botLastAction is string && data.botLastAction.size() <= 200 &&
+             data.towersHp is string && data.towersHp.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFriendDuel(data) {
+      return data.duelCode is string && data.duelCode.size() >= 4 && data.duelCode.size() <= 16 &&
+             data.matchKind is string && (data.matchKind == 'DUEL_1V1' || data.matchKind == 'COOP_2V2' || data.matchKind == 'SUSHI_COOP') &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40 &&
+             data.hostHero is string && data.hostHero.size() >= 1 && data.hostHero.size() <= 40 &&
+             data.hostLevel is int && data.hostLevel >= 1 && data.hostLevel <= 50 &&
+             data.guestUid is string && data.guestUid.size() >= 1 && data.guestUid.size() <= 128 &&
+             data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 40 &&
+             data.guestHero is string && data.guestHero.size() >= 1 && data.guestHero.size() <= 40 &&
+             data.guestLevel is int && data.guestLevel >= 1 && data.guestLevel <= 50 &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             (data.hostUid in data.participantUids) && (data.guestUid in data.participantUids) &&
+             data.status is string && (data.status == 'WAITING' || data.status == 'ACTIVE' || data.status == 'FINISHED' || data.status == 'DECLINED' || data.status == 'CANCELLED') &&
+             data.hostLastMove is string && data.hostLastMove.size() <= 120 &&
+             data.hostMoveSeq is int && data.hostMoveSeq >= 0 &&
+             data.guestLastMove is string && data.guestLastMove.size() <= 120 &&
+             data.guestMoveSeq is int && data.guestMoveSeq >= 0 &&
+             data.botLastMove is string && data.botLastMove.size() <= 120 &&
+             data.botMoveSeq is int && data.botMoveSeq >= 0 &&
+             data.towersHp is string && data.towersHp.size() <= 120 &&
+             data.hostCrowns is int && data.hostCrowns >= 0 && data.hostCrowns <= 3 &&
+             data.guestCrowns is int && data.guestCrowns >= 0 && data.guestCrowns <= 3 &&
+             data.winnerUid is string && data.winnerUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /players/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'friendCode', 'trophies', 'masterLevel', 'heroId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'friendCode', 'trophies', 'masterLevel', 'heroId', 'createdAt', 'updatedAt']) &&
+                       isValidPlayerDirectory(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidPlayerDirectory(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'friendCode', 'trophies', 'masterLevel', 'heroId', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /playerLookups/{lookupKey} {
+      allow get: if isSignedIn() && isValidId(lookupKey);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+
+      allow create: if isSignedIn() && isValidId(lookupKey) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'displayName', 'friendCode', 'trophies', 'masterLevel', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'displayName', 'friendCode', 'trophies', 'masterLevel', 'createdAt', 'updatedAt']) &&
+                       isValidPlayerLookup(incoming());
+
+      allow update: if isSignedIn() && isValidId(lookupKey) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidPlayerLookup(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'friendCode', 'trophies', 'masterLevel', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(lookupKey) && existing().ownerUid == request.auth.uid;
+    }
+
+    match /users/{userId}/friends/{friendId} {
+      allow get: if isSignedIn() && isValidId(friendId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() && isValidId(friendId) &&
+                       request.auth.uid == userId &&
+                       incoming().friendUid != request.auth.uid &&
+                       incoming().keys().hasAll(['friendUid', 'displayName', 'friendCode', 'connectionType', 'trophies', 'masterLevel', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['friendUid', 'displayName', 'friendCode', 'connectionType', 'trophies', 'masterLevel', 'createdAt', 'updatedAt']) &&
+                       isValidFriendEntry(incoming());
+
+      allow update: if isSignedIn() && isValidId(friendId) &&
+                       request.auth.uid == userId &&
+                       incoming().friendUid == existing().friendUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidFriendEntry(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'friendCode', 'connectionType', 'trophies', 'masterLevel', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(friendId) && request.auth.uid == userId;
+    }
+
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) &&
+                    (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn() &&
+                    (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().toUid != request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['fromUid', 'fromName', 'fromFriendCode', 'fromTrophies', 'toUid', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['fromUid', 'fromName', 'fromFriendCode', 'fromTrophies', 'toUid', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidFriendRequest(incoming());
+
+      allow update: if isSignedIn() && isValidId(requestId) &&
+                       existing().status == 'PENDING' &&
+                       existing().toUid == request.auth.uid &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (incoming().status == 'ACCEPTED' || incoming().status == 'DECLINED') &&
+                       isValidFriendRequest(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) &&
+                       (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    match /groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId);
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() && isValidId(groupId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       (request.auth.uid in incoming().memberUids) &&
+                       incoming().memberCount == 1 &&
+                       incoming().keys().hasAll(['name', 'groupCode', 'ownerUid', 'memberUids', 'memberEntries', 'memberCount', 'warMedals', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'groupCode', 'ownerUid', 'memberUids', 'memberEntries', 'memberCount', 'warMedals', 'createdAt', 'updatedAt']) &&
+                       isValidGroup(incoming());
+
+      allow update: if isSignedIn() && isValidId(groupId) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().groupCode == existing().groupCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidGroup(incoming()) &&
+                       (
+                         // Join group action
+                         (!(request.auth.uid in existing().memberUids) &&
+                          (request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberEntries', 'memberCount', 'updatedAt'])) ||
+                         // Leave group action
+                         ((request.auth.uid in existing().memberUids) &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          existing().memberUids.hasAll(incoming().memberUids) &&
+                          incoming().memberUids.size() + 1 == existing().memberUids.size() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberEntries', 'memberCount', 'updatedAt'])) ||
+                         // Member war medals / roster sync action
+                         ((request.auth.uid in existing().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['warMedals', 'memberEntries', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().ownerUid == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(messageId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() && isValidId(messageId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().keys().hasAll(['senderUid', 'senderName', 'text', 'memberUids', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderUid', 'senderName', 'text', 'memberUids', 'createdAt']) &&
+                         isValidGroupMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/groups/$(groupId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids);
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /missionLobbies/{lobbyId} {
+      allow get: if isSignedIn() && isValidId(lobbyId);
+      allow list: if isSignedIn() && (existing().status == 'WAITING' || (request.auth.uid in existing().memberUids));
+
+      allow create: if isSignedIn() && isValidId(lobbyId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       (request.auth.uid in incoming().memberUids) &&
+                       incoming().memberCount == 1 &&
+                       incoming().status == 'WAITING' &&
+                       incoming().keys().hasAll(['lobbyCode', 'missionId', 'missionTitle', 'hostUid', 'memberUids', 'memberEntries', 'memberCount', 'status', 'waveIndex', 'bossHp', 'lastEvent', 'allyActionSeq', 'allyLastAction', 'botActionSeq', 'botLastAction', 'towersHp', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['lobbyCode', 'missionId', 'missionTitle', 'hostUid', 'memberUids', 'memberEntries', 'memberCount', 'status', 'waveIndex', 'bossHp', 'lastEvent', 'allyActionSeq', 'allyLastAction', 'botActionSeq', 'botLastAction', 'towersHp', 'createdAt', 'updatedAt']) &&
+                       isValidMissionLobby(incoming());
+
+      allow update: if isSignedIn() && isValidId(lobbyId) &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().lobbyCode == existing().lobbyCode &&
+                       incoming().missionId == existing().missionId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidMissionLobby(incoming()) &&
+                       (
+                         // Join open lobby
+                         (existing().status == 'WAITING' &&
+                          !(request.auth.uid in existing().memberUids) &&
+                          (request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberEntries', 'memberCount', 'lastEvent', 'updatedAt'])) ||
+                         // Leave lobby
+                         ((request.auth.uid in existing().memberUids) &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          existing().memberUids.hasAll(incoming().memberUids) &&
+                          incoming().memberUids.size() + 1 == existing().memberUids.size() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberEntries', 'memberCount', 'lastEvent', 'updatedAt'])) ||
+                         // Member syncs battle wave / boss HP / card deployments / host bot state
+                         ((request.auth.uid in existing().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waveIndex', 'bossHp', 'lastEvent', 'allyActionSeq', 'allyLastAction', 'botActionSeq', 'botLastAction', 'towersHp', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(lobbyId) && existing().hostUid == request.auth.uid;
+    }
+
+    match /friendDuels/{duelId} {
+      allow get: if isSignedIn() && isValidId(duelId) &&
+                    (request.auth.uid in existing().participantUids);
+      allow list: if isSignedIn() &&
+                    (request.auth.uid in existing().participantUids);
+
+      allow create: if isSignedIn() && isValidId(duelId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().guestUid != request.auth.uid &&
+                       incoming().status == 'WAITING' &&
+                       incoming().keys().hasAll(['duelCode', 'matchKind', 'hostUid', 'hostName', 'hostHero', 'hostLevel', 'guestUid', 'guestName', 'guestHero', 'guestLevel', 'participantUids', 'status', 'hostLastMove', 'hostMoveSeq', 'guestLastMove', 'guestMoveSeq', 'botLastMove', 'botMoveSeq', 'towersHp', 'hostCrowns', 'guestCrowns', 'winnerUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['duelCode', 'matchKind', 'hostUid', 'hostName', 'hostHero', 'hostLevel', 'guestUid', 'guestName', 'guestHero', 'guestLevel', 'participantUids', 'status', 'hostLastMove', 'hostMoveSeq', 'guestLastMove', 'guestMoveSeq', 'botLastMove', 'botMoveSeq', 'towersHp', 'hostCrowns', 'guestCrowns', 'winnerUid', 'createdAt', 'updatedAt']) &&
+                       isValidFriendDuel(incoming());
+
+      allow update: if isSignedIn() && isValidId(duelId) &&
+                       (request.auth.uid in existing().participantUids) &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().guestUid == existing().guestUid &&
+                       incoming().duelCode == existing().duelCode &&
+                       incoming().matchKind == existing().matchKind &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidFriendDuel(incoming()) &&
+                       (
+                         // Guest accepts or declines invite
+                         (existing().status == 'WAITING' &&
+                          request.auth.uid == existing().guestUid &&
+                          (incoming().status == 'ACTIVE' || incoming().status == 'DECLINED') &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'guestHero', 'guestLevel', 'updatedAt'])) ||
+                         // Host cancels pending invite
+                         (existing().status == 'WAITING' &&
+                          request.auth.uid == existing().hostUid &&
+                          incoming().status == 'CANCELLED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         // Host sends move / bot spawn / towers HP / finish result
+                         (existing().status == 'ACTIVE' &&
+                          request.auth.uid == existing().hostUid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['hostLastMove', 'hostMoveSeq', 'botLastMove', 'botMoveSeq', 'towersHp', 'hostCrowns', 'guestCrowns', 'winnerUid', 'status', 'updatedAt'])) ||
+                         // Guest sends move / finish result
+                         (existing().status == 'ACTIVE' &&
+                          request.auth.uid == existing().guestUid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['guestLastMove', 'guestMoveSeq', 'hostCrowns', 'guestCrowns', 'winnerUid', 'status', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(duelId) &&
+                       (request.auth.uid in existing().participantUids);
+    }
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "PlayerDirectory": {
+      "title": "PlayerDirectory",
+      "description": "Public player profile for friend display and stats",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "friendCode": { "type": "string" },
+        "trophies": { "type": "integer" },
+        "masterLevel": { "type": "integer" },
+        "heroId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "friendCode", "trophies", "masterLevel", "heroId", "createdAt", "updatedAt"]
+    },
+    "PlayerLookup": {
+      "title": "PlayerLookup",
+      "description": "Deterministic lookup key (hashed Google email or friend code) to resolve UID without listing all players",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "friendCode": { "type": "string" },
+        "trophies": { "type": "integer" },
+        "masterLevel": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "displayName", "friendCode", "trophies", "masterLevel", "createdAt", "updatedAt"]
+    },
+    "FriendEntry": {
+      "title": "FriendEntry",
+      "description": "User-scoped confirmed friend added via Google account over Internet or LAN",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "friendCode": { "type": "string" },
+        "connectionType": { "type": "string", "enum": ["INTERNET", "LAN"] },
+        "trophies": { "type": "integer" },
+        "masterLevel": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["friendUid", "displayName", "friendCode", "connectionType", "trophies", "masterLevel", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Online friend request between Google-authenticated players",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromFriendCode": { "type": "string" },
+        "fromTrophies": { "type": "integer" },
+        "toUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "fromName", "fromFriendCode", "fromTrophies", "toUid", "status", "createdAt", "updatedAt"]
+    },
+    "GroupClan": {
+      "title": "GroupClan",
+      "description": "Player-created brigade/group with bounded member roster",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "groupCode": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "memberEntries": { "type": "array" },
+        "memberCount": { "type": "integer" },
+        "warMedals": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "groupCode", "ownerUid", "memberUids", "memberEntries", "memberCount", "warMedals", "createdAt", "updatedAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Chat or card-request message inside a player group",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "text", "memberUids", "createdAt"]
+    },
+    "MissionLobby": {
+      "title": "MissionLobby",
+      "description": "Co-op multiplayer mission room for raids like Assalto a Sirti",
+      "type": "object",
+      "properties": {
+        "lobbyCode": { "type": "string" },
+        "missionId": { "type": "string" },
+        "missionTitle": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "memberEntries": { "type": "array" },
+        "memberCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["WAITING", "IN_PROGRESS", "COMPLETED"] },
+        "waveIndex": { "type": "integer" },
+        "bossHp": { "type": "integer" },
+        "lastEvent": { "type": "string" },
+        "allyActionSeq": { "type": "integer" },
+        "allyLastAction": { "type": "string" },
+        "botActionSeq": { "type": "integer" },
+        "botLastAction": { "type": "string" },
+        "towersHp": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lobbyCode", "missionId", "missionTitle", "hostUid", "memberUids", "memberEntries", "memberCount", "status", "waveIndex", "bossHp", "lastEvent", "allyActionSeq", "allyLastAction", "botActionSeq", "botLastAction", "towersHp", "createdAt", "updatedAt"]
+    },
+    "FriendDuel": {
+      "title": "FriendDuel",
+      "description": "Real-time 1v1 friendly duel or 2v2 shared co-op match between friends",
+      "type": "object",
+      "properties": {
+        "duelCode": { "type": "string" },
+        "matchKind": { "type": "string", "enum": ["DUEL_1V1", "COOP_2V2", "SUSHI_COOP"] },
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostHero": { "type": "string" },
+        "hostLevel": { "type": "integer" },
+        "guestUid": { "type": "string" },
+        "guestName": { "type": "string" },
+        "guestHero": { "type": "string" },
+        "guestLevel": { "type": "integer" },
+        "participantUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["WAITING", "ACTIVE", "FINISHED", "DECLINED", "CANCELLED"] },
+        "hostLastMove": { "type": "string" },
+        "hostMoveSeq": { "type": "integer" },
+        "guestLastMove": { "type": "string" },
+        "guestMoveSeq": { "type": "integer" },
+        "botLastMove": { "type": "string" },
+        "botMoveSeq": { "type": "integer" },
+        "towersHp": { "type": "string" },
+        "hostCrowns": { "type": "integer" },
+        "guestCrowns": { "type": "integer" },
+        "winnerUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["duelCode", "matchKind", "hostUid", "hostName", "hostHero", "hostLevel", "guestUid", "guestName", "guestHero", "guestLevel", "participantUids", "status", "hostLastMove", "hostMoveSeq", "guestLastMove", "guestMoveSeq", "botLastMove", "botMoveSeq", "towersHp", "hostCrowns", "guestCrowns", "winnerUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerDirectory" },
+      "description": "Authenticated player directory documents"
+    },
+    "/playerLookups/{lookupKey}": {
+      "schema": { "$ref": "#/entities/PlayerLookup" },
+      "description": "Lookup documents keyed by hashed Google email or friend code"
+    },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": { "$ref": "#/entities/FriendEntry" },
+      "description": "Confirmed friends for a user"
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Pending and resolved online friend requests"
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/GroupClan" },
+      "description": "Player-created groups/brigades"
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GroupMessage" },
+      "description": "Messages inside a player-created group"
+    },
+    "/missionLobbies/{lobbyId}": {
+      "schema": { "$ref": "#/entities/MissionLobby" },
+      "description": "Co-op multiplayer mission lobbies"
+    },
+    "/friendDuels/{duelId}": {
+      "schema": { "$ref": "#/entities/FriendDuel" },
+      "description": "Real-time friendly 1v1 duels and 2v2 friend co-op sessions"
+    }
+  }
+}
