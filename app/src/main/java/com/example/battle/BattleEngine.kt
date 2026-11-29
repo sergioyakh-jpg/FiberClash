@@ -1377,7 +1377,7 @@ class BattleEngine(
                         CardId.LESHA_PINK_PHANTOM -> {
                             vfxList.add(LaserBeamVfx(nextVfxId++, u.x, u.y, targetX, targetY, isElectricArc = false, isPlayer = false))
                             vfxList.add(RingExplosionVfx(nextVfxId++, targetX, targetY, 0.8f, RingColorKind.CHAOS_VIOLET))
-                            soundEngine.play(SoundId.OTDR_BEEP)
+                            soundEngine.play(SoundId.PHANTOM_SHOT)
                         }
                         CardId.SUMITOMO_WELDER, CardId.FOREMAN_WITCH, CardId.ELECTRO_WIZARD_TECH, CardId.INFERNO_LASER_TOWER -> {
                             vfxList.add(LaserBeamVfx(nextVfxId++, u.x, u.y, targetX, targetY, isElectricArc = true, isPlayer = u.team == Team.PLAYER))
@@ -1570,7 +1570,7 @@ class BattleEngine(
                     if (u.cardId == CardId.LESHA_PINK_PHANTOM) {
                         vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.deathExplosionRadius, RingColorKind.POISON_GREEN, "PRRRT!", durationSec = 1.2f))
                         emitParticles(vfxList, u.x, u.y, ParticleKind.POISON_BUBBLE, 18, 3f)
-                        soundEngine.play(SoundId.SPELL_TORNADO)
+                        soundEngine.play(SoundId.PHANTOM_FART)
                     } else {
                         vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.deathExplosionRadius, RingColorKind.TOWER_BOOM, "BOOM!"))
                         emitExplosionBurst(vfxList, u.x, u.y, small = false, countScale = 2)
