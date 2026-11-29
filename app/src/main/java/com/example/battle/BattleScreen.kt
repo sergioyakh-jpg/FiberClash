@@ -301,7 +301,7 @@ fun BattleScreen(
                     waitingForJs = false
                 }
             }
-            delay(16L)
+            delay(8L)
         }
     }
 
@@ -1185,7 +1185,7 @@ private fun AssetDiagnosticsModal(
                 strokeWidthPx = 2.5f
             )
             CartoonText(
-                text = L10n.t(lang, "Новый арт", "Nuova grafica") + ": ${report.premiumCardArt}/125 • " +
+                text = L10n.t(lang, "Новый арт", "Nuova grafica") + ": ${report.premiumCardArt}/${CardCatalog.allCards.size} • " +
                     L10n.t(lang, "Арена", "Arena") + ": " + (if (report.environmentRedrawn) "OK" else "LEGACY") + " • VFX: " +
                     (if (report.effectsRedrawn) "OK" else "LEGACY"),
                 fontSize = 11.sp,
