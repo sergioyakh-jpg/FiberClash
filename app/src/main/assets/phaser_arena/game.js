@@ -16,6 +16,10 @@
     { key: "vfx_atlas", img: "vfx/vfx_atlas.png", json: "vfx/vfx_atlas.json" }
   ];
 
+  // Optional original core redraw: 25 isolated rendered subjects in five atlases.
+  const CORE_REDRAW_IDS = ["BRUCE","UZK_CREW","SUMITOMO_WELDER","BOSCH_HAMMER","DRONE_MINI","DEAD_END_CLOSURE","OTDR_PULSE","ATTENUATION_SPELL","COIL_192","STRIPPER_NINJA","GENERATOR_220V","DUCATO_VAN","ARCHER_LASER","SHOVEL_KNIGHT","CABLE_SWARM","AIR_DRONES_PACK","VALKYRIE_SAW","MUSKETEER_OTDR","PNEUMATIC_PRINCE","FOREMAN_WITCH","LASER_DRAGON","SHIELD_NIKO","SNIPER_VIKTOR","EXCAVATOR_GOLEM","NAIL_VOLLEY_ARROWS"];
+  const CORE_REDRAW_ATLASES = Array.from({length:5}, (_,i) => "core_redraw_"+i);
+
   function states8(p) {
     return {
       IDLE: [`${p}_0`, `${p}_0`, `${p}_1`, `${p}_1`, `${p}_0`, `${p}_0`, `${p}_1`, `${p}_1`],
@@ -197,7 +201,7 @@
 
     preload() {
       this.load.on("loaderror", (file) => {
-        if (!String(file.key).includes("legendary_premium")) assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
+        if (!/legendary_premium|core_redraw_/.test(String(file.key))) assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
       });
 
       this.load.image("arena_bg", "env/arena_isometric_ftth.jpg");
@@ -207,6 +211,9 @@
       this.load.json("asset_manifest", "asset_manifest.json");
       // Optional original high-resolution artwork pack. Runtime composites remain a safe fallback.
       this.load.atlas("legendary_premium", "sprites/legendary_premium.png", "sprites/legendary_premium.json");
+      for (const key of CORE_REDRAW_ATLASES) {
+        this.load.atlas(key, "sprites/"+key+".png", "sprites/"+key+".json");
+      }
     }
 
     create() {
@@ -222,11 +229,36 @@
       }
 
       this.createLegendaryAtlas();
+      this.applyCoreRedraw();
       this.registerCharacterAnimations();
       this.registerVfxAnimations();
       this.emitVerificationReport();
 
       this.scene.start("ArenaScene");
+    }
+
+    applyCoreRedraw() {
+      for (let group=0; group<CORE_REDRAW_ATLASES.length; group++) {
+        const key=CORE_REDRAW_ATLASES[group];
+        if (!this.textures.exists(key)) continue;
+        const tex=this.textures.get(key);
+        const ids=CORE_REDRAW_IDS.slice(group*5,group*5+5);
+        if (!ids.every(id=>Array.from({length:8},(_,n)=>id.toLowerCase()+"_"+n).every(fn=>tex.has(fn)))) continue;
+        assetDiagnostics.loadedAtlases.push(key);
+        for (const id of ids) {
+          const cfg=UNIT_SPRITE_CONFIG[id];
+          if (!cfg) continue;
+          const p=id.toLowerCase();
+          cfg.atlas=key;
+          cfg.frameFactor=160/256;
+          cfg.originY=.945;
+          cfg.states={
+            IDLE:[p+"_0",p+"_1"],WALK:[p+"_2",p+"_3",p+"_4",p+"_5"],
+            RUN:[p+"_2",p+"_3",p+"_4",p+"_5"],ATTACK:[p+"_0",p+"_6",p+"_6",p+"_1"],
+            DAMAGE:[p+"_7",p+"_0"],SPECIAL:[p+"_6",p+"_6"],DEATH:[p+"_7"]
+          };
+        }
+      }
     }
 
     createLegendaryAtlas() {
@@ -396,7 +428,7 @@
         animationsRegistered: assetDiagnostics.animationsRegistered,
         manifestEntities: (manifest.entities || []).length,
         missingEntities: (manifest.entities || []).filter((e) => e.status === "MISSING").map((e) => e.id),
-        partialEntities: (manifest.entities || []).filter((e) => e.status === "LOADED_PARTIAL").map((e) => e.id),
+        partialEntities: (manifest.entities || []).filter((e) => e.status === "LOADED_PARTIAL" && !(UNIT_SPRITE_CONFIG[e.id]?.atlas === "legendary_premium" || /^core_redraw_/.test(UNIT_SPRITE_CONFIG[e.id]?.atlas || ""))).map((e) => e.id),
         runtimeMissingObserved: Array.from(assetDiagnostics.missingCardIdsObserved)
       };
       if (window.AndroidBridge && window.AndroidBridge.onAssetsVerified) {
@@ -554,6 +586,11 @@
 
       this.ambientGfx.clear();
       const aw=this.scale.width, ah=this.scale.height;
+      // Graduated edge lighting brings a coherent blue/red team palette to every arena.
+      this.ambientGfx.fillStyle(0x113654,0.07);
+      this.ambientGfx.fillRect(0,ah*0.51,aw,ah*0.49);
+      this.ambientGfx.fillStyle(0x6a2431,0.055);
+      this.ambientGfx.fillRect(0,0,aw,ah*0.49);
       for(let j=0;j<7;j++){
         this.ambientGfx.fillStyle(0x020714,0.025+j*0.012);
         this.ambientGfx.fillRect(0,0,aw,ah*(0.012+j*0.012));
@@ -961,7 +998,9 @@
 
         let node = this.unitNodes.get(u.uid);
         if (!node) {
+          const softShadow = this.add.ellipse(px, groundY + 5, 43, 19, 0x000000, 0.19);
           const shadow = this.add.ellipse(px, groundY + 4, 34, 14, 0x000000, 0.42);
+          const aura = this.add.ellipse(px, groundY + 3, 38, 17, u.team === "PLAYER" ? 0x1ba9f1 : 0xe94e6d, 0.10);
           const teamBadge = this.add.ellipse(px, groundY + 4, 36, 15, 0x000000, 0)
             .setStrokeStyle(2, u.team === "PLAYER" ? 0x38bdf8 : 0xef4444, 0.88);
           let sprite = null;
@@ -1000,7 +1039,7 @@
           }).setOrigin(0.5).setVisible(false);
 
           node = {
-            shadow, teamBadge, sprite, missingBox, barBg, barFill, stunStars,
+            softShadow, shadow, aura, teamBadge, sprite, missingBox, barBg, barFill, stunStars,
             lastAnim: "", cardId: u.cardId, team: u.team, isBoss: !!u.isBoss,
             lastX: px, lastY: groundY, spawnTime: nowSec, lastGagSec: nowSec - 10,
             wasJumping: false, lastBaseScale: 1, lastRecoil: 0, attackVisualStart: -100,
@@ -1029,7 +1068,9 @@
         const depth = groundY + (u.isFlying ? 320 : 10);
         const shadowScale = (u.isFlying || u.jumpProgress >= 0) ? 0.72 : 1.0;
         node.shadow.setPosition(px + 3, groundY + 5).setScale(shadowScale * ringScale * 1.15, shadowScale * ringScale * 0.85).setAlpha(u.isFlying ? 0.28 : 0.52).setDepth(depth - 2);
-        node.teamBadge.setPosition(px, groundY + 4).setScale(ringScale).setDepth(depth - 1);
+        node.softShadow.setPosition(px+3,groundY+7).setScale(ringScale*1.24,ringScale*0.9).setAlpha(u.isFlying?0.10:0.21).setDepth(depth-4);
+        node.aura.setPosition(px,groundY+3).setScale(ringScale*1.05).setAlpha(u.haste>0?0.24:0.08).setDepth(depth-3);
+        node.teamBadge.setPosition(px, groundY + 4).setScale(ringScale).setDepth(depth - 1).setAlpha(0.65);
         node.lastX = px;
         node.lastY = py;
 
@@ -1140,15 +1181,15 @@
           }
 
           if (u.hitFlash > 0.10) {
-            node.sprite.setTint(0xfef08a);
+            node.sprite.setTintFill(0xffe6bf);
           } else if (u.freeze > 0) {
-            node.sprite.setTint(0x67e8f9);
+            node.sprite.clearTint().setTint(0x9de8ff);
           } else if (u.poison > 0) {
-            node.sprite.setTint(0x84cc16);
+            node.sprite.clearTint().setTint(0xb4e86e);
           } else if (u.haste > 0) {
-            node.sprite.setTint(0xfde047);
+            node.sprite.clearTint().setTint(0xffe2a4);
           } else if (u.isClone) {
-            node.sprite.setTint(0x38bdf8).setAlpha(0.75);
+            node.sprite.clearTint().setTint(0x8ddaff).setAlpha(0.75);
           } else {
             node.sprite.clearTint().setAlpha(1);
           }
@@ -1200,6 +1241,8 @@
               onComplete: () => deadSprite.destroy()
             });
           }
+          node.softShadow.destroy();
+          node.aura.destroy();
           node.shadow.destroy();
           node.teamBadge.destroy();
           node.missingBox?.destroy();
