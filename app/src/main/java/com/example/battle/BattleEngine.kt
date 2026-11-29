@@ -1334,6 +1334,18 @@ class BattleEngine(
             val effectiveRange = if (!targetIsUnit && enemyTowerIdx != null) u.rangeUnits + 0.9f else u.rangeUnits
             if (targetDist <= effectiveRange) {
                 if (u.attackTimerSec <= 0f) {
+                    if (u.cardId == CardId.ROMA_DEATH_SPLICER && u.heroWindupSec < 0f) {
+                        u = u.copy(heroWindupSec = 1.0f, attackRecoilSec = 1.0f)
+                        vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 3.8f, RingColorKind.OTDR_CYAN, "FUSION!", durationSec = 1f))
+                        unitsList[i] = u
+                        continue
+                    }
+                    if (u.cardId == CardId.ROMA_DEATH_SPLICER && u.heroWindupSec > 0f) {
+                        val remaining = (u.heroWindupSec - dt).coerceAtLeast(0f)
+                        unitsList[i] = u.copy(heroWindupSec = remaining, attackRecoilSec = 0.20f)
+                        if (remaining > 0f) continue
+                        u = unitsList[i]
+                    }
                     val dmgMult = if (!u.hasChargedHit && u.chargeMultiplier > 1f) {
                         u = u.copy(hasChargedHit = true)
                         u.chargeMultiplier
@@ -1350,6 +1362,23 @@ class BattleEngine(
                     }
 
                     when (u.cardId) {
+                        CardId.ROMA_DEATH_SPLICER -> {
+                            vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.splashRadius, RingColorKind.OTDR_CYAN, "DEATH SPLICE!", durationSec = 0.85f))
+                            emitExplosionBurst(vfxList, u.x, u.y, small = false)
+                            nextShake = max(nextShake, 0.72f)
+                            soundEngine.play(SoundId.WELDER_ARC)
+                        }
+                        CardId.VADIK_THUNDER_RIDER, CardId.VADIK_CRIMSON_PANDA -> {
+                            vfxList.add(RingExplosionVfx(nextVfxId++, targetX, targetY, 1.6f, RingColorKind.BRUCE_BARK_GOLD, if (isCrit) "CHARGE!" else null))
+                            emitExplosionBurst(vfxList, targetX, targetY, small = true)
+                            nextShake = max(nextShake, 0.35f)
+                            soundEngine.play(if (u.cardId == CardId.VADIK_THUNDER_RIDER) SoundId.BRUCE_BARK else SoundId.BOSCH_IMPACT)
+                        }
+                        CardId.LESHA_PINK_PHANTOM -> {
+                            vfxList.add(LaserBeamVfx(nextVfxId++, u.x, u.y, targetX, targetY, isElectricArc = false, isPlayer = false))
+                            vfxList.add(RingExplosionVfx(nextVfxId++, targetX, targetY, 0.8f, RingColorKind.CHAOS_VIOLET))
+                            soundEngine.play(SoundId.OTDR_BEEP)
+                        }
                         CardId.SUMITOMO_WELDER, CardId.FOREMAN_WITCH, CardId.ELECTRO_WIZARD_TECH, CardId.INFERNO_LASER_TOWER -> {
                             vfxList.add(LaserBeamVfx(nextVfxId++, u.x, u.y, targetX, targetY, isElectricArc = true, isPlayer = u.team == Team.PLAYER))
                             emitParticles(vfxList, targetX, targetY, ParticleKind.ELECTRIC_SPARK, 6, 3.2f)
@@ -1399,8 +1428,8 @@ class BattleEngine(
                     var totalDealtThisStrike = 0
                     if (targetIsUnit && enemyUnitIdx != null) {
                         if (u.splashRadius > 0f) {
-                            val splashCenterX = if (u.cardId == CardId.VALKYRIE_SAW) u.x else targetX
-                            val splashCenterY = if (u.cardId == CardId.VALKYRIE_SAW) u.y else targetY
+                            val splashCenterX = if (u.cardId == CardId.VALKYRIE_SAW || u.cardId == CardId.ROMA_DEATH_SPLICER) u.x else targetX
+                            val splashCenterY = if (u.cardId == CardId.VALKYRIE_SAW || u.cardId == CardId.ROMA_DEATH_SPLICER) u.y else targetY
                             for (j in unitsList.indices) {
                                 val cand = unitsList[j]
                                 if (cand.team == enemyTeam && cand.hp > 0 && (!cand.isFlying || u.canHitAir)) {
@@ -1451,12 +1480,13 @@ class BattleEngine(
                         u = u.copy(hp = (u.hp + vampHeal).coerceAtMost(u.maxHp))
                     }
 
-                    u = u.copy(attackTimerSec = u.attackSpeedSec, attackRecoilSec = 0.18f)
+                    u = u.copy(attackTimerSec = u.attackSpeedSec, attackRecoilSec = 0.18f, heroWindupSec = -1f)
                 }
                 unitsList[i] = u
                 continue
             }
 
+            if (u.heroWindupSec >= 0f) u = u.copy(heroWindupSec = -1f)
             if (!u.isBuilding && u.speedUnitsPerSec > 0f) {
                 var navX = targetX
                 var navY = targetY
@@ -1537,8 +1567,14 @@ class BattleEngine(
                             towersList[j] = tw.copy(hp = (tw.hp - u.deathExplosionDamage).coerceAtLeast(0), hitFlashSec = 0.2f, isActive = true)
                         }
                     }
-                    vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.deathExplosionRadius, RingColorKind.TOWER_BOOM, "BOOM!"))
-                    emitExplosionBurst(vfxList, u.x, u.y, small = false, countScale = 2)
+                    if (u.cardId == CardId.LESHA_PINK_PHANTOM) {
+                        vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.deathExplosionRadius, RingColorKind.POISON_GREEN, "PRRRT!", durationSec = 1.2f))
+                        emitParticles(vfxList, u.x, u.y, ParticleKind.POISON_BUBBLE, 18, 3f)
+                        soundEngine.play(SoundId.SPELL_TORNADO)
+                    } else {
+                        vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.deathExplosionRadius, RingColorKind.TOWER_BOOM, "BOOM!"))
+                        emitExplosionBurst(vfxList, u.x, u.y, small = false, countScale = 2)
+                    }
                     nextShake = max(nextShake, 0.85f)
                 }
 
