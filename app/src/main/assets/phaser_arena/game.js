@@ -292,6 +292,7 @@
       this.applyCompleteRedraw();
       this.selectEnvironment();
       this.chooseBattleMotion();
+      this.buildLegendaryMotion();
       this.measureUnitArt();
       this.registerCharacterAnimations();
       this.registerVfxAnimations();
@@ -320,6 +321,93 @@
         current.originY=old.originY||.86;current.frameFactor=1;
         assetDiagnostics.poseFallbackIds.push(id);
       }
+    }
+
+    buildLegendaryMotion() {
+      // The supplied sheet has two distinct painted poses per hero, not eight independent poses.
+      // Build local lower-body movement; never alternate the seated/firing pose during travel.
+      if(!this.textures.exists("legendary_premium")||typeof this.textures.createCanvas!=="function")return;
+      const source=this.textures.get("legendary_premium");
+      const size=256, cols=8, rows=4;
+      const canvas=this.textures.createCanvas("legendary_motion",size*cols,size*rows);
+      if(!canvas)return;
+      const ctx=canvas.context;
+      const temp=document.createElement("canvas");temp.width=size;temp.height=size;
+      const tc=temp.getContext("2d",{willReadFrequently:true});
+      const ids=["VADIK_THUNDER_RIDER","ROMA_DEATH_SPLICER","VADIK_CRIMSON_PANDA","LESHA_PINK_PHANTOM"];
+      const prefixes=["rider","roma","panda","lesha"];
+      function readFrame(name){
+        const f=source.get(name);
+        tc.clearRect(0,0,size,size);
+        tc.drawImage(f.source.image,f.cutX,f.cutY,f.cutWidth,f.cutHeight,0,0,size,size);
+        return tc.getImageData(0,0,size,size);
+      }
+      function alphaBox(data){
+        let l=size,t=size,r=0,b=0;
+        for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(data[(y*size+x)*4+3]>90){
+          l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+        }
+        return {l,t,r,b};
+      }
+      for(let row=0;row<rows;row++){
+        const id=ids[row],p=prefixes[row],cfg=UNIT_SPRITE_CONFIG[id];
+        const original=readFrame(p+"_0"),a=alphaBox(original.data);
+        if(a.r<=a.l||a.b<=a.t)continue;
+        // Feet move in opposite phases while the upper body retains the painted face/equipment.
+        const lower=a.t+(a.b-a.t)*(row===0?.68:.59);
+        const mid=(a.l+a.r)/2;
+        for(let i=0;i<cols;i++){
+          const phase=i/cols*Math.PI*2;
+          const out=tc.createImageData(size,size);
+          for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+            const t=Math.max(0,Math.min(1,(y-lower)/Math.max(1,a.b-lower)));
+            const side=Math.tanh((x-mid)/9);
+            const wave=Math.sin(phase)*side;
+            // Keep vehicles rigid. Their travel is handled by the continuous position renderer.
+            const shiftX=row===2?0:wave*t*t*(row===0?8:12);
+            const shiftY=row===2?0:Math.max(0,Math.cos(phase)*side)*t*t*(row===0?4:8);
+            const ox=Math.round(x-shiftX),oy=Math.round(y+shiftY);
+            if(ox<0||ox>=size||oy<0||oy>=size)continue;
+            const from=(oy*size+ox)*4,to=(y*size+x)*4;
+            out.data[to]=original.data[from];out.data[to+1]=original.data[from+1];
+            out.data[to+2]=original.data[from+2];out.data[to+3]=original.data[from+3];
+          }
+          ctx.putImageData(out,i*size,row*size);
+          canvas.add(p+"_walk_"+i,0,i*size,row*size,size,size);
+        }
+      }
+      canvas.refresh();
+      // Keep attack and seated poses in the original atlas; copy only stable, explicit poses
+      // into the same animation atlas, so switching state cannot change texture/pivot.
+      const posed=this.textures.createCanvas("legendary_action",size*8,size*4);
+      if(!posed)return;
+      const ac=posed.context;
+      for(let row=0;row<rows;row++){
+        const p=prefixes[row];
+        for(let i=0;i<8;i++){
+          const name=p+"_"+i;
+          const frame=source.get(name);
+          ac.drawImage(frame.source.image,frame.cutX,frame.cutY,frame.cutWidth,frame.cutHeight,i*size,row*size,size,size);
+          posed.add(name,0,i*size,row*size,size,size);
+        }
+      }
+      posed.refresh();
+      // All poses of a given hero use a common pivot measured from standing frame.
+      for(let row=0;row<rows;row++){
+        const p=prefixes[row],cfg=UNIT_SPRITE_CONFIG[ids[row]];
+        cfg.travelAtlas="legendary_motion";
+        cfg.travelFrames=Array.from({length:8},(_,i)=>p+"_walk_"+i);
+        cfg.states.IDLE=[p+"_0",p+"_1"];
+        cfg.states.WALK=[p+"_0",p+"_1",p+"_2",p+"_4"];
+        cfg.states.RUN=cfg.states.WALK.slice();
+        cfg.states.ATTACK=[p+"_0",p+"_6",p+"_6",p+"_0"];
+        cfg.states.SPECIAL=[p+"_6"];
+        cfg.states.DAMAGE=[p+"_0",p+"_1"];
+        // Only Lesha's source death pose contains the gas effect.
+        cfg.states.DEATH=[p+"_7"];
+      }
+      this.textures.remove("legendary_action");
+      assetDiagnostics.loadedAtlases.push("legendary_motion");
     }
 
     measureUnitArt() {
@@ -1246,7 +1334,7 @@
         const groundY = gap > Math.max(110, unitPx * 6) ? targetGroundY : prev.sy + (targetGroundY - prev.sy) * smoothing;
         const traveled=Math.hypot((px-prev.sx)/Math.max(1,sx),(groundY-prev.sy)/Math.max(1,sy));
         prev.sx = px; prev.sy = groundY;
-        const moving = !u.isBuilding && u.freeze <= 0 && u.stun <= 0 && u.attackRecoil<=0 &&
+        const moving = !u.isBuilding && u.freeze <= 0 && u.stun <= 0 && u.attackRecoil<=0 && !(u.heroWindup>0) &&
           (prev.speed > .20 || gap > 1.15);
         this.lastPositions.set(u.uid, prev);
 
@@ -1328,6 +1416,11 @@
 
         const baseScale=visual.scale;
         if(moving)node.gaitDistance+=Math.min(.4,traveled);
+        // A windup remains seated through the discharge, then returns to the standing pose.
+        if(u.cardId==="ROMA_DEATH_SPLICER"){
+          if(u.heroWindup>0)node.weldUntil=nowSec+.35;
+          if(node.lastWindup>0&&u.heroWindup<=0&&u.attackRecoil>0)node.weldUntil=nowSec+.30;
+        }
         if ((u.attackRecoil || 0) > 0 && ((node.lastRecoil || 0)<=0 || u.attackRecoil>(node.lastRecoil||0)+.025) && !(u.heroWindup > 0)) {
           node.attackVisualStart = nowSec;
         }
@@ -1450,10 +1543,19 @@
           if(node.visualState!==stateKey){
             node.visualState=stateKey;node.visualStateAt=nowSec;
           }
-          let frame=null;
+          let frame=null, frameAtlas=cfg.atlas;
           if(!frozen){
-            if(u.heroWindup>0&&u.cardId==="ROMA_DEATH_SPLICER"){
+            if(u.cardId==="ROMA_DEATH_SPLICER"&&(u.heroWindup>0||(!gait&&nowSec<(node.weldUntil||0)))){
+              // Walk -> kneel/sit -> weld -> discharge -> stand. Never insert this pose into the walk clip.
               frame=(clips.ATTACK||[]).find(n=>n.endsWith("_6"))||(clips.SPECIAL||[])[0];
+              if(u.heroWindup>0 && nowSec-(node.lastWeldSpark||-10)>.085){
+                node.lastWeldSpark=nowSec;
+                this.emitDebris(px+sx*.10,py-sx*.35,0x71dcff,2,sx*.36);
+              }
+            }else if(gait&&cfg.travelAtlas&&this.textures.exists(cfg.travelAtlas)){
+              frameAtlas=cfg.travelAtlas;
+              const cycle=(node.gaitDistance/profile.step)%1;
+              frame=cfg.travelFrames[Math.floor(cycle*cfg.travelFrames.length)];
             }else if(gait){
               const sequence=clips[fsmState]?.length?clips[fsmState]:clips.WALK;
               if(sequence?.length){
@@ -1470,9 +1572,13 @@
               }
             }
           }
-          if(frame&&frame!==node.lastFrame&&this.textures.get(cfg.atlas).has(frame)){
-            node.sprite.setFrame(frame);
+          if(frame&&(frame!==node.lastFrame||frameAtlas!==node.lastFrameAtlas)&&this.textures.get(frameAtlas).has(frame)){
+            if(node.lastFrameAtlas!==frameAtlas){
+              node.sprite.setTexture(frameAtlas,frame);
+              node.sprite.setOrigin(visual.originX,visual.originY);
+            }else node.sprite.setFrame(frame);
             node.lastFrame=frame;
+            node.lastFrameAtlas=frameAtlas;
           }
 
           if (u.hitFlash > 0.10) {
@@ -1523,7 +1629,11 @@
           if (node.sprite) {
             const deadSprite = node.sprite;
             const deathAnim = `${node.cardId}_DEATH`;
-            if (this.anims.exists(deathAnim)) deadSprite.play(deathAnim, true);
+            const deathCfg=UNIT_SPRITE_CONFIG[node.cardId];
+            if(deathCfg?.states.DEATH?.length&&this.textures.exists(deathCfg.atlas)){
+              const deathFrame=deathCfg.states.DEATH[0];
+              if(this.textures.get(deathCfg.atlas).has(deathFrame))deadSprite.setTexture(deathCfg.atlas,deathFrame);
+            }
             const side = deadSprite.flipX ? -1 : 1;
             this.tweens.add({
               targets: deadSprite,
