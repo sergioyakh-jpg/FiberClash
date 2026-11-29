@@ -205,22 +205,22 @@
   // The arena is 18 world tiles wide. Sizes below describe VISIBLE art, not padded textures.
   // Normal troops occupy roughly one tile; heavy troops never exceed a flank tower's height.
   function unitDimensions(id, building, flying, boss) {
-    let h=1.30,w=1.06,step=.86;
+    let h=1.40,w=1.17,step=.86;
     if(/^(BRUCE|CABLE_SWARM|FIBER_BATS|AIR_DRONES_PACK|DRONE_MINI|CRIMP_SKELETONS|GOBLIN_SPEAR|SPIRIT_|SUSHI_MAKI|MAKI_IMP)/.test(id)){
-      h=.83;w=.88;step=.62;
+      h=.91;w=.97;step=.62;
     }
     if(/GOLEM|GIANT|PEKKA|MEGA_EXCAVATOR|BOSS_|ELECTRO_GIANT|COIL_192/.test(id)){
-      h=1.74;w=1.54;step=1.08;
+      h=1.82;w=1.66;step=1.08;
     }
     if(/VAN|PANDA|CART|QUAD|EXCAVATOR|DRUM_LOG|CANNON_CART/.test(id)){
-      h=1.16;w=1.52;step=.95;
+      h=1.26;w=1.64;step=.95;
     }
-    if(id==="VADIK_THUNDER_RIDER"){h=1.48;w=1.25;step=1.04;}
-    if(id==="RICK_MORTY"){h=1.48;w=1.50;step=.89;}
-    if(id==="ROMA_DEATH_SPLICER"||id==="LESHA_PINK_PHANTOM"){h=1.30;w=1.15;}
-    if(flying){h=Math.min(h,1.22);w=Math.min(Math.max(w,1.04),1.44);}
+    if(id==="VADIK_THUNDER_RIDER"){h=1.62;w=1.39;step=1.04;}
+    if(id==="RICK_MORTY"){h=1.62;w=1.65;step=.89;}
+    if(id==="ROMA_DEATH_SPLICER"||id==="LESHA_PINK_PHANTOM"){h=1.48;w=1.28;}
+    if(flying){h=Math.min(h,1.32);w=Math.min(Math.max(w,1.12),1.55);}
     if(building){h=1.53;w=1.43;}
-    if(boss){h=Math.min(1.86,h*1.12);w=Math.min(1.76,w*1.12);}
+    if(boss){h=Math.min(1.94,h*1.12);w=Math.min(1.85,w*1.12);}
     return {h,w,step};
   }
 
