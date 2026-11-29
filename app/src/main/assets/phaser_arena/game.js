@@ -196,6 +196,40 @@
 
   let latestState = null;
   let sceneRef = null;
+  // Keep the original pose sequences before the portrait-derived redraws overwrite them.
+  const legacyMotion = Object.fromEntries(Object.entries(UNIT_SPRITE_CONFIG).map(([id,c])=>[id,{
+    atlas:c.atlas,states:Object.fromEntries(Object.entries(c.states).map(([k,v])=>[k,v.slice()])),
+    scale:c.scale,originY:c.originY,frameFactor:c.frameFactor
+  }]));
+
+  // The arena is 18 world tiles wide. Sizes below describe VISIBLE art, not padded textures.
+  // Normal troops occupy roughly one tile; heavy troops never exceed a flank tower's height.
+  function unitDimensions(id, building, flying, boss) {
+    let h=1.30,w=1.06,step=.86;
+    if(/^(BRUCE|CABLE_SWARM|FIBER_BATS|AIR_DRONES_PACK|DRONE_MINI|CRIMP_SKELETONS|GOBLIN_SPEAR|SPIRIT_|SUSHI_MAKI|MAKI_IMP)/.test(id)){
+      h=.83;w=.88;step=.62;
+    }
+    if(/GOLEM|GIANT|PEKKA|MEGA_EXCAVATOR|BOSS_|ELECTRO_GIANT|COIL_192/.test(id)){
+      h=1.74;w=1.54;step=1.08;
+    }
+    if(/VAN|PANDA|CART|QUAD|EXCAVATOR|DRUM_LOG|CANNON_CART/.test(id)){
+      h=1.16;w=1.52;step=.95;
+    }
+    if(id==="VADIK_THUNDER_RIDER"){h=1.48;w=1.25;step=1.04;}
+    if(id==="RICK_MORTY"){h=1.48;w=1.50;step=.89;}
+    if(id==="ROMA_DEATH_SPLICER"||id==="LESHA_PINK_PHANTOM"){h=1.30;w=1.15;}
+    if(flying){h=Math.min(h,1.22);w=Math.min(Math.max(w,1.04),1.44);}
+    if(building){h=1.53;w=1.43;}
+    if(boss){h=Math.min(1.86,h*1.12);w=Math.min(1.76,w*1.12);}
+    return {h,w,step};
+  }
+
+  function fitUnitVisual(cfg,profile,tile,depthFactor){
+    const bounds=cfg?.visual || {w:160,h:160,originX:.5,originY:.90,top:144};
+    const scale=tile*depthFactor*Math.min(profile.h/Math.max(1,bounds.h),profile.w/Math.max(1,bounds.w));
+    return {scale,top:bounds.top*scale,originX:bounds.originX,originY:bounds.originY};
+  }
+
   const assetDiagnostics = {
     loadedAtlases: [],
     failedAssets: [],
@@ -204,7 +238,9 @@
     completeRedrawLoaded: 0,
     completeRedrawMissing: [],
     environmentRedrawn: false,
-    effectsRedrawn: false
+    effectsRedrawn: false,
+    poseFallbackIds: [],
+    sizedUnits: 0
   };
 
   class PreloadScene extends Phaser.Scene {
@@ -255,12 +291,89 @@
       }
       this.applyCompleteRedraw();
       this.selectEnvironment();
+      this.chooseBattleMotion();
+      this.measureUnitArt();
       this.registerCharacterAnimations();
       this.registerVfxAnimations();
       this.releaseUnusedTextures();
       this.emitVerificationReport();
 
       this.scene.start("ArenaScene");
+    }
+
+    chooseBattleMotion() {
+      // The first redraw sheets contain a single illustration shifted/scaled into eight cells.
+      // Use the existing independent limb/weapon poses for those cards, not the fake walk cycle.
+      // New collection portraits stay intact. The later 72 geometry-rendered sheets retain their art.
+      const flatPainted=new Set([...CORE_REDRAW_IDS,...COMPLETE_REDRAW_IDS.slice(0,24)]);
+      for(const id of flatPainted){
+        const current=UNIT_SPRITE_CONFIG[id], old=legacyMotion[id];
+        if(!current||!old||current.atlas===old.atlas||!this.textures.exists(old.atlas))continue;
+        if(!/^core_redraw_|^complete_redraw_/.test(current.atlas))continue;
+        const tex=this.textures.get(old.atlas);
+        const walk=[...new Set(old.states.WALK||[])].filter(n=>tex.has(n));
+        const attack=[...new Set(old.states.ATTACK||[])].filter(n=>tex.has(n));
+        if(walk.length<2||attack.length<2||!tex.has(old.states.IDLE[0]))continue;
+        // Stationary structures have no gait to improve; keep the new structure artwork.
+        if(/^extended_buildings_atlas$/.test(old.atlas)||/CLOSURE|BARRACKS|TOWER|BUNKER|SPAWNER|TURRET|HUT/.test(id))continue;
+        current.atlas=old.atlas; current.states=old.states; current.scale=old.scale;
+        current.originY=old.originY||.86;current.frameFactor=1;
+        assetDiagnostics.poseFallbackIds.push(id);
+      }
+    }
+
+    measureUnitArt() {
+      // Scan alpha bounds once at startup. Never fit a unit to a 192/256px transparent cell.
+      const sheetCache=new Map(), boundsCache=new Map();
+      const boundsFor=(atlas,name)=>{
+        const key=atlas+"/"+name;if(boundsCache.has(key))return boundsCache.get(key);
+        const tex=this.textures.get(atlas),f=tex.get(name);
+        const fw=f.realWidth||f.width||f.cutWidth||160,fh=f.realHeight||f.height||f.cutHeight||160;
+        let result={l:0,t:0,r:fw,b:fh,fw,fh};
+        try{
+          const source=f.source.image;
+          if(!sheetCache.has(source)){
+            const c=document.createElement("canvas");c.width=source.width;c.height=source.height;
+            const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(source,0,0);
+            sheetCache.set(source,{w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data});
+          }
+          const img=sheetCache.get(source),x0=f.cutX||0,y0=f.cutY||0,cw=f.cutWidth||fw,ch=f.cutHeight||fh;
+          let l=cw,t=ch,r=-1,b=-1;
+          for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
+            if(img.data[((y0+y)*img.w+x0+x)*4+3]<70)continue;
+            if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;if(y>b)b=y;
+          }
+          if(r>=l&&b>=t){
+            const ox=f.trimmed?(f.x||0):0,oy=f.trimmed?(f.y||0):0;
+            result={l:l+ox,t:t+oy,r:r+ox+1,b:b+oy+1,fw,fh};
+          }
+        }catch(e){ /* the fallback still uses the real frame dimensions */ }
+        boundsCache.set(key,result);return result;
+      };
+      for(const [id,cfg] of Object.entries(UNIT_SPRITE_CONFIG)){
+        if(!this.textures.exists(cfg.atlas))continue;
+        const tex=this.textures.get(cfg.atlas);
+        const names=[...new Set([...(cfg.states.IDLE||[]),...(cfg.states.WALK||[]),...(cfg.states.RUN||[]),...(cfg.states.ATTACK||[]),...(cfg.states.SPECIAL||[])])].filter(n=>tex.has(n));
+        if(!names.length)continue;
+        const frames=names.map(n=>boundsFor(cfg.atlas,n));
+        const neutral=boundsFor(cfg.atlas,cfg.states.IDLE[0]);
+        // Hold one ground pivot for every animation pose. Attack effects may extend beyond the silhouette.
+        const center=(neutral.l+neutral.r)/2,foot=neutral.b;
+        const left=Math.min(...frames.map(b=>b.l)),right=Math.max(...frames.map(b=>b.r));
+        const top=Math.min(...frames.map(b=>b.t)),bottom=Math.max(...frames.map(b=>b.b));
+        cfg.visual={w:Math.max(right-left,2*Math.max(center-left,right-center)),h:Math.max(1,bottom-top),
+          top:Math.max(1,foot-top),originX:center/neutral.fw,originY:foot/neutral.fh};
+        cfg.motionFrames={};
+        for(const [name,list] of Object.entries(cfg.states)){
+          let seq=list.filter(n=>tex.has(n));
+          if(name==="RUN"||name==="WALK")seq=[...new Set(seq)];
+          if(name==="ATTACK")seq=seq.slice(0,Math.min(4,seq.length));
+          if(name==="IDLE")seq=[...new Set(seq)];
+          cfg.motionFrames[name]=seq;
+        }
+        assetDiagnostics.sizedUnits++;
+      }
+      sheetCache.clear();boundsCache.clear();
     }
 
     releaseUnusedTextures() {
@@ -538,7 +651,9 @@
         completeRedrawLoaded: assetDiagnostics.completeRedrawLoaded,
         completeRedrawMissing: assetDiagnostics.completeRedrawMissing,
         environmentRedrawn: assetDiagnostics.environmentRedrawn,
-        effectsRedrawn: assetDiagnostics.effectsRedrawn
+        effectsRedrawn: assetDiagnostics.effectsRedrawn,
+        poseFallbackIds: assetDiagnostics.poseFallbackIds,
+        sizedUnits: assetDiagnostics.sizedUnits
       };
       if (window.AndroidBridge && window.AndroidBridge.onAssetsVerified) {
         window.AndroidBridge.onAssetsVerified(JSON.stringify(report));
@@ -774,7 +889,7 @@
         // All six foundations use the SAME world coordinates as hit testing.
         // Scale by available footprint, not screen-height average, so towers fit their pads.
         const footprint = sx * (isArlo ? 2.50 : 2.04);
-        const scaleMult = (unitPx / 23.0) * (isArlo ? 0.48 : 0.39);
+        const scaleMult = (sx / 23.0) * (isArlo ? .79 : .66);
 
         if (!node) {
           const shadow = this.add.ellipse(px, py + 10, isArlo ? 110 : 84, isArlo ? 42 : 34, 0x000000, 0.42);
@@ -853,12 +968,16 @@
         if(t.destroyed&&!node.wasDestroyed)node.destroyAt=nowSec;
         if(!t.destroyed)node.destroyAt=-1;
         if (node.sprite) {
-          const fittedScale=node.premiumTower?footprint/176:Math.min(scaleMult,footprint/145);
+          // Measured opaque bounds: core 153x178, flank 178x173, sushi 157x178.
+          // Keep the foundation on its pad; a slightly elevated vertical projection creates tower height.
+          const visibleWidth=isUramaki||isSamuraiCastle?157:isArlo?153:178;
+          const fittedScale=node.premiumTower?footprint/visibleWidth:scaleMult;
+          const heightScale=node.premiumTower?fittedScale*(isArlo?1.06:1.16):fittedScale;
           const hitAge=nowSec-node.hitAt;
           const recoil=node.hitAt>=0&&hitAge<.20?Math.sin(hitAge*35)*Math.exp(-hitAge*16):0;
           const collapse=node.destroyAt>=0?Math.min(1,(nowSec-node.destroyAt)/.50):0;
           // Foundation stays fixed. Only the tower body reacts to impacts.
-          node.sprite.setPosition(px,py).setScale(fittedScale,fittedScale*(1-.67*collapse)).setAngle(recoil*1.1*(1-collapse)).setDepth(depth);
+          node.sprite.setPosition(px,py).setScale(fittedScale,heightScale*(1-.67*collapse)).setAngle(recoil*.75*(1-collapse)).setDepth(depth);
           if(node.premiumTower) {
             const prefix = isSamuraiCastle ? "tower_castle" : isUramaki ? "tower_sushi" :
               "tower_"+(t.team==="PLAYER"?"blue":"red")+"_"+(isArlo?"core":"flank");
@@ -1121,6 +1240,7 @@
         const smoothing = 1 - Math.exp(-this.renderDeltaMs / 38);
         const px = gap > Math.max(110, unitPx * 6) ? targetPx : prev.sx + (targetPx - prev.sx) * smoothing;
         const groundY = gap > Math.max(110, unitPx * 6) ? targetGroundY : prev.sy + (targetGroundY - prev.sy) * smoothing;
+        const traveled=Math.hypot((px-prev.sx)/Math.max(1,sx),(groundY-prev.sy)/Math.max(1,sy));
         prev.sx = px; prev.sy = groundY;
         const moving = !u.isBuilding && u.freeze <= 0 && u.stun <= 0 && u.attackRecoil<=0 &&
           (prev.speed > .20 || gap > 1.15);
@@ -1136,7 +1256,9 @@
         const speedSq = moving ? (prev.speed > 2.45 ? 0.01 : 0.001) : 0;
         let fsmState = this.resolveAnimState(u, speedSq);
         const cfg = UNIT_SPRITE_CONFIG[u.cardId];
-        const bossMult = u.isBoss ? 1.28 : 1.0;
+        const profile=unitDimensions(u.cardId,!!u.isBuilding,!!u.isFlying,!!u.isBoss);
+        const perspective=.94+.09*Phaser.Math.Clamp(u.y/ARENA_H,0,1);
+        const visual=fitUnitVisual(cfg,profile,sx,perspective);
 
         let node = this.unitNodes.get(u.uid);
         if (!node) {
@@ -1150,7 +1272,7 @@
 
           if (cfg && this.textures.exists(cfg.atlas)) {
             const firstFrame = cfg.states.IDLE[0];
-            sprite = this.add.sprite(px, py, cfg.atlas, firstFrame).setOrigin(0.5, cfg.originY || 0.86);
+            sprite = this.add.sprite(px, py, cfg.atlas, firstFrame).setOrigin(visual.originX,visual.originY);
           } else {
             if (!assetDiagnostics.missingCardIdsObserved.has(u.cardId)) {
               assetDiagnostics.missingCardIdsObserved.add(u.cardId);
@@ -1185,7 +1307,8 @@
             lastAnim: "", cardId: u.cardId, team: u.team, isBoss: !!u.isBoss,
             lastX: px, lastY: groundY, spawnTime: nowSec, lastGagSec: nowSec - 10,
             wasJumping: false, lastBaseScale: 1, lastRecoil: 0, attackVisualStart: -100,
-            lastHp: u.hp, lastWindup: -1, stride: 0, displayHealth: u.hp / Math.max(1, u.maxHp)
+            lastHp: u.hp, lastWindup: -1, stride: 0, gaitDistance:0, visualState:"", visualStateAt:nowSec, lastFrame:"",
+            displayHealth: u.hp / Math.max(1, u.maxHp)
           };
           this.unitNodes.set(u.uid, node);
 
@@ -1196,8 +1319,8 @@
           }
         }
 
-        const perspective = 0.87 + 0.25 * Phaser.Math.Clamp(u.y / ARENA_H, 0, 1);
-        const baseScale = (unitPx / 19.5) * (cfg ? cfg.scale : 0.48) * bossMult * perspective;
+        const baseScale=visual.scale;
+        if(moving)node.gaitDistance+=Math.min(.4,traveled);
         if ((u.attackRecoil || 0) > (node.lastRecoil || 0) + 0.035 && !(u.heroWindup > 0)) {
           node.attackVisualStart = nowSec;
         }
@@ -1207,7 +1330,7 @@
         node.lastWindup = u.heroWindup || -1;
         node.stride += this.renderDeltaMs * 0.001 * (moving ? Math.max(5, Math.min(15, prev.speed * 3.2)) : 3.4);
         node.lastBaseScale = baseScale;
-        const ringScale = (unitPx / 22.0) * Math.max(0.85, (cfg ? cfg.scale : 0.48) * 2.15) * bossMult;
+        const ringScale=sx*profile.w*.78/36;
         const depth = groundY + (u.isFlying ? 320 : 10);
         const shadowScale = (u.isFlying || u.jumpProgress >= 0) ? 0.72 : 1.0;
         node.shadow.setPosition(px + 3, groundY + 5).setScale(shadowScale * ringScale * 1.15, shadowScale * ringScale * 0.85).setAlpha(u.isFlying ? 0.28 : 0.52).setDepth(depth - 2);
@@ -1239,7 +1362,7 @@
           node.lastGagSec = nowSec;
         }
 
-        const headOffset = Math.max(36, 134 * baseScale);
+        const headOffset = visual.top + 6;
         if (node.sprite && cfg) {
           // 2.5D motion juice + cartoon spawn squash & stretch + freeze shiver + haste jitter
           const phase = node.stride + u.uid * 1.3;
@@ -1307,29 +1430,42 @@
 
           node.sprite
             .setPosition(px + xJitter, py + yDropOffset)
-            .setScale(sxScale * (cfg.frameFactor || 1), syScale * (cfg.frameFactor || 1))
+            .setScale(sxScale, syScale)
             .setAngle(tiltDeg)
             .setDepth(depth)
             .setFlipX(prev.flipX);
 
-          // Keep the gait phase when speed passes the walk/run threshold.
-          const sharedGait=fsmState==="RUN"&&cfg.states.WALK&&cfg.states.RUN&&
-            [...new Set(cfg.states.WALK)].join("|")===[...new Set(cfg.states.RUN)].join("|");
-          const animKey = `${u.cardId}_${sharedGait?"WALK":fsmState}`;
-          const attackRestart = fsmState === "ATTACK" && node.lastAttackAnimStart !== node.attackVisualStart;
-          if (this.anims.exists(animKey) && (node.lastAnim !== animKey || attackRestart)) {
-            node.sprite.play(animKey, false);
-            node.lastAnim = animKey;
-            if (attackRestart) node.lastAttackAnimStart = node.attackVisualStart;
+          // Select explicit pose frames. Foot travel drives gait and the attack clock drives strikes.
+          // No pause/resume/play calls every display frame; neither the WebView tick nor frame rate resets the gait.
+          const clips=cfg.motionFrames||cfg.states;
+          const gait=fsmState==="WALK"||fsmState==="RUN";
+          const stateKey=gait?"MOVE":fsmState;
+          if(node.visualState!==stateKey){
+            node.visualState=stateKey;node.visualStateAt=nowSec;
           }
-          if (u.heroWindup > 0 && u.cardId === "ROMA_DEATH_SPLICER") {
-            node.sprite.anims.pause();
-            if (cfg.states.ATTACK.length) node.sprite.setFrame(cfg.states.ATTACK.find(n=>n.endsWith("_6")) || cfg.states.ATTACK[0]);
-          } else if (frozen) {
-            node.sprite.anims.pause();
-          } else {
-            node.sprite.anims.resume();
-            node.sprite.anims.timeScale = (fsmState==="WALK"||fsmState==="RUN") ? Math.max(.8,Math.min(1.2,prev.speed/2.5)) : 1;
+          let frame=null;
+          if(!frozen){
+            if(u.heroWindup>0&&u.cardId==="ROMA_DEATH_SPLICER"){
+              frame=(clips.ATTACK||[]).find(n=>n.endsWith("_6"))||(clips.SPECIAL||[])[0];
+            }else if(gait){
+              const sequence=clips[fsmState]?.length?clips[fsmState]:clips.WALK;
+              if(sequence?.length){
+                const phase=(node.gaitDistance/profile.step)%1;
+                frame=sequence[Math.min(sequence.length-1,Math.floor(phase*sequence.length))];
+              }
+            }else{
+              const sequence=clips[fsmState]?.length?clips[fsmState]:clips.IDLE;
+              if(sequence?.length){
+                const elapsed=Math.max(0,nowSec-(fsmState==="ATTACK"?node.attackVisualStart:node.visualStateAt));
+                const duration=fsmState==="ATTACK"?.30:fsmState==="DAMAGE"?.16:fsmState==="SPECIAL"?.35:1.1;
+                const phase=fsmState==="IDLE"?(elapsed%duration)/duration:Math.min(.999,elapsed/duration);
+                frame=sequence[Math.floor(phase*sequence.length)];
+              }
+            }
+          }
+          if(frame&&frame!==node.lastFrame&&this.textures.get(cfg.atlas).has(frame)){
+            node.sprite.setFrame(frame);
+            node.lastFrame=frame;
           }
 
           if (u.hitFlash > 0.10) {
@@ -1350,12 +1486,12 @@
           node.missingBox.setPosition(px, py - 10).setDepth(depth);
         }
 
-        const bw = Math.max(32, 60 * baseScale);
+        const bw = Math.max(16,Math.min(34,sx*profile.w*.85));
         const barY = py - headOffset;
         const hpFrac = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
-        node.barBg.setPosition(px, barY).setDisplaySize(bw + 2, 6).setDepth(1040);
+        node.barBg.setPosition(px, barY).setDisplaySize(bw + 2, 4).setDepth(1040);
         node.displayHealth += (hpFrac - node.displayHealth) * (1 - Math.exp(-this.renderDeltaMs / 85));
-        node.barFill.setPosition(px - bw / 2, barY).setDisplaySize(Math.max(0.1, bw * node.displayHealth), 4).setDepth(1041);
+        node.barFill.setPosition(px - bw / 2, barY).setDisplaySize(Math.max(0.1, bw * node.displayHealth), 2.5).setDepth(1041);
 
         if (u.stun > 0) {
           node.stunStars
@@ -1734,7 +1870,9 @@
         completeRedrawLoaded: assetDiagnostics.completeRedrawLoaded,
         completeRedrawMissing: assetDiagnostics.completeRedrawMissing,
         environmentRedrawn: assetDiagnostics.environmentRedrawn,
-        effectsRedrawn: assetDiagnostics.effectsRedrawn
+        effectsRedrawn: assetDiagnostics.effectsRedrawn,
+        poseFallbackIds: assetDiagnostics.poseFallbackIds,
+        sizedUnits: assetDiagnostics.sizedUnits
       };
     }
   };
