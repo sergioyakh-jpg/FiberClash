@@ -899,6 +899,8 @@ private fun serializeBattleStateToPhaserJson(
         obj.put("maxHp", u.maxHp)
         obj.put("jumpProgress", u.jumpProgress.toDouble())
         obj.put("isFlying", u.isFlying)
+        obj.put("isBuilding", u.isBuilding)
+        obj.put("heroWindup", u.heroWindupSec.toDouble())
         obj.put("facingUp", u.facingUp)
         obj.put("hitFlash", u.hitFlashSec.toDouble())
         obj.put("stun", u.stunTimerSec.toDouble())
@@ -930,6 +932,7 @@ private fun serializeBattleStateToPhaserJson(
         val obj = JSONObject()
         obj.put("id", v.id)
         obj.put("progress", progress)
+        obj.put("duration", v.durationSec.toDouble())
         when (v) {
             is LaserBeamVfx -> {
                 obj.put("kind", "LASER")
