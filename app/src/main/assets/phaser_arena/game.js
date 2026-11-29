@@ -20,6 +20,14 @@
   const CORE_REDRAW_IDS = ["BRUCE","UZK_CREW","SUMITOMO_WELDER","BOSCH_HAMMER","DRONE_MINI","DEAD_END_CLOSURE","OTDR_PULSE","ATTENUATION_SPELL","COIL_192","STRIPPER_NINJA","GENERATOR_220V","DUCATO_VAN","ARCHER_LASER","SHOVEL_KNIGHT","CABLE_SWARM","AIR_DRONES_PACK","VALKYRIE_SAW","MUSKETEER_OTDR","PNEUMATIC_PRINCE","FOREMAN_WITCH","LASER_DRAGON","SHIELD_NIKO","SNIPER_VIKTOR","EXCAVATOR_GOLEM","NAIL_VOLLEY_ARROWS"];
   const CORE_REDRAW_ATLASES = Array.from({length:5}, (_,i) => "core_redraw_"+i);
 
+  // Full expansion: 96 additional card-specific images, compact 192px animation frames.
+  const COMPLETE_REDRAW_IDS = ["NITROGEN_FREEZE","ESPRESSO_RAGE","CABLE_DRUM_LOG","EPOXY_POISON","VACUUM_TORNADO","ARC_LIGHTNING","TRENCH_GRAVEYARD","MEGA_EXCAVATOR","SPARKY_GEN","FIRECRACKER_FLARE","MINER_MOLE","INFERNO_LASER_TOWER","BARRACKS_DEPOT","BALLOON_ZEPPELIN","ELECTRO_WIZARD_TECH","ROCKET_SPLICE","CLONE_SPLITTER","MIRROR_PATCH","BARREL_GOBLINS","SNOWBALL_FOAM","EARTHQUAKE_TRENCH","HEAL_THERMOS","ROYAL_DELIVERY_DROP","SUSHI_MAKI_IMP","WASABI_SAMURAI","TEMPURA_KNIGHT","NIGIRI_CRAB","SOY_BOMBER","ONIGIRI_GOLEM","MATCHA_SPIRIT","FIBER_KATANA","GLITCH_SPIRIT","SIGNAL_SPIRIT","CRIMP_SKELETONS","PATCH_SPEAR_GOBLINS","FIBER_BATS","OPTIC_WALLBREAKERS","CABLE_BOMBER","DRILL_GOBLINS","SPLICE_GUARDS","SOLDER_DART_TECH","CABLE_GANG","MEGA_DRONE_HEAVY","ICE_COOLER_GOLEM","LASER_PRINCESS","FIBER_FISHERMAN","GHOST_SPLICER","ICE_TECH_MAGE","THIEF_CABLE","ELIXIR_ABSORBER","HYDRO_JET_MINER","DARK_DUCT_KNIGHT","OPTIC_LUMBERJACK","TWIN_SPLICERS","HUNTER_SHOTGUN","TRENCH_ZAPPER_DUO","BATTLE_HEALER_MEDIC","SKELETON_DRAGONS","NIGHT_DRONE_WITCH","MOTHER_OPTIC_WITCH","GOLDEN_FOREMAN","PHEONIX_DRONE","MAGIC_ARCHER_LASER","MORTAR_PIG_RIDER","GIANT_MINION_HORDE","BARBARIAN_SQUAD","ROYAL_HOGS_QUAD","WIZARD_INFERNO_ARC","EXECUTIONER_SAW","RAM_RIDER_QUAD","CANNON_CART_TURBO","ROYAL_GIANT_LASER","ELITE_BARBS_DUO","GIANT_SKELETON_BOMB","GOBLIN_GIANT_DRONE","BOSS_BANDIT_CAPO","PEKKA_EXCAVATOR","LAVA_HOUND_ZEPPELIN","ROYAL_RECRUITS_WALL","ELECTRO_GIANT_TESLA","THREE_MUSKETEERS_OTDR","CANNON_TURRET","MORTAR_TRENCH","BOMB_TOWER_BUNKER","TOMBSTONE_MANHOLE","GOBLIN_CAGE_CONTAINER","FURNACE_BOILER","XBOW_OPTIC_TURRET","DRILL_SUBWAY_SPAWNER","URAMAKI_SHRINE_BUILDING","BARBARIAN_BARREL_VAN","ROYAL_SHIELD_DOME","VOID_ATTENUATOR","GOBLIN_CURSE_BUG","THERMAL_SMOKE","OPTIC_PRISM"];
+  const COMPLETE_REDRAW_ATLASES = Array.from({length:16}, (_,i) => "complete_redraw_"+i);
+  const premiumArt = new Map();
+  let activeVfxAtlas = "vfx_atlas";
+  let activeEnvironmentAtlas = "structures_vehicles_atlas";
+  let activeArenaTexture = "arena_bg";
+
   function states8(p) {
     return {
       IDLE: [`${p}_0`, `${p}_0`, `${p}_1`, `${p}_1`, `${p}_0`, `${p}_0`, `${p}_1`, `${p}_1`],
@@ -191,7 +199,11 @@
     loadedAtlases: [],
     failedAssets: [],
     missingCardIdsObserved: new Set(),
-    animationsRegistered: 0
+    animationsRegistered: 0,
+    completeRedrawLoaded: 0,
+    completeRedrawMissing: [],
+    environmentRedrawn: false,
+    effectsRedrawn: false
   };
 
   class PreloadScene extends Phaser.Scene {
@@ -201,7 +213,7 @@
 
     preload() {
       this.load.on("loaderror", (file) => {
-        if (!/legendary_premium|core_redraw_/.test(String(file.key))) assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
+        if (!/legendary_premium|core_redraw_|complete_redraw_|environment_complete|vfx_complete|arena_complete/.test(String(file.key))) assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
       });
 
       this.load.image("arena_bg", "env/arena_isometric_ftth.jpg");
@@ -211,9 +223,12 @@
       this.load.json("asset_manifest", "asset_manifest.json");
       // Optional original high-resolution artwork pack. Runtime composites remain a safe fallback.
       this.load.atlas("legendary_premium", "sprites/legendary_premium.png", "sprites/legendary_premium.json");
-      for (const key of CORE_REDRAW_ATLASES) {
+      for (const key of [...CORE_REDRAW_ATLASES,...COMPLETE_REDRAW_ATLASES]) {
         this.load.atlas(key, "sprites/"+key+".png", "sprites/"+key+".json");
       }
+      this.load.atlas("environment_complete", "sprites/environment_complete.png", "sprites/environment_complete.json");
+      this.load.atlas("vfx_complete", "vfx/vfx_complete.png", "vfx/vfx_complete.json");
+      this.load.image("arena_complete", "env/arena_complete.jpg");
     }
 
     create() {
@@ -230,11 +245,62 @@
 
       this.createLegendaryAtlas();
       this.applyCoreRedraw();
+      this.applyCompleteRedraw();
+      this.selectEnvironment();
       this.registerCharacterAnimations();
       this.registerVfxAnimations();
       this.emitVerificationReport();
 
       this.scene.start("ArenaScene");
+    }
+
+    selectEnvironment() {
+      if (this.textures.exists("arena_complete")) {
+        activeArenaTexture="arena_complete";
+        assetDiagnostics.loadedAtlases.push(activeArenaTexture);
+      }
+      const towerPrefixes=["tower_blue_core","tower_blue_flank","tower_red_core","tower_red_flank","tower_sushi","tower_castle","prop_cabinet","prop_manhole"];
+      if(this.textures.exists("environment_complete") &&
+        towerPrefixes.every(p=>[0,1].every(i=>this.textures.get("environment_complete").has(p+"_"+i)))) {
+        activeEnvironmentAtlas="environment_complete";
+        assetDiagnostics.environmentRedrawn=true;
+        assetDiagnostics.loadedAtlases.push(activeEnvironmentAtlas);
+      }
+      const sets={fire:9,arc:7,ice:8,poison:8,rage:8,spark:8};
+      if(this.textures.exists("vfx_complete") &&
+        Object.entries(sets).every(([p,n])=>Array.from({length:n},(_,i)=>"vfx_"+p+"_"+i).every(f=>this.textures.get("vfx_complete").has(f)))) {
+        activeVfxAtlas="vfx_complete";
+        assetDiagnostics.effectsRedrawn=true;
+        assetDiagnostics.loadedAtlases.push(activeVfxAtlas);
+      }
+    }
+
+    applyCompleteRedraw() {
+      for (let group=0; group<COMPLETE_REDRAW_ATLASES.length; group++) {
+        const key=COMPLETE_REDRAW_ATLASES[group];
+        const ids=COMPLETE_REDRAW_IDS.slice(group*6,group*6+6);
+        if (!this.textures.exists(key)) { assetDiagnostics.completeRedrawMissing.push(...ids); continue; }
+        const tex=this.textures.get(key);
+        if (!ids.every(id=>Array.from({length:8},(_,n)=>id.toLowerCase()+"_"+n).every(fn=>tex.has(fn)))) {
+          assetDiagnostics.completeRedrawMissing.push(...ids); continue;
+        }
+        assetDiagnostics.loadedAtlases.push(key);
+        for (const id of ids) {
+          const p=id.toLowerCase();
+          premiumArt.set(id,{atlas:key,prefix:p});
+          assetDiagnostics.completeRedrawLoaded++;
+          const cfg=UNIT_SPRITE_CONFIG[id];
+          if (!cfg) continue;
+          cfg.atlas=key;
+          cfg.frameFactor=160/192;
+          cfg.originY=.948;
+          cfg.states={
+            IDLE:[p+"_0",p+"_1"],WALK:[p+"_2",p+"_3",p+"_4",p+"_5"],
+            RUN:[p+"_2",p+"_3",p+"_4",p+"_5"],ATTACK:[p+"_0",p+"_6",p+"_6",p+"_1"],
+            DAMAGE:[p+"_7",p+"_0"],SPECIAL:[p+"_6",p+"_6",p+"_1"],DEATH:[p+"_7"]
+          };
+        }
+      }
     }
 
     applyCoreRedraw() {
@@ -246,9 +312,10 @@
         if (!ids.every(id=>Array.from({length:8},(_,n)=>id.toLowerCase()+"_"+n).every(fn=>tex.has(fn)))) continue;
         assetDiagnostics.loadedAtlases.push(key);
         for (const id of ids) {
+          const p=id.toLowerCase();
+          premiumArt.set(id,{atlas:key,prefix:p});
           const cfg=UNIT_SPRITE_CONFIG[id];
           if (!cfg) continue;
-          const p=id.toLowerCase();
           cfg.atlas=key;
           cfg.frameFactor=160/256;
           cfg.originY=.945;
@@ -270,6 +337,7 @@
         if(valid){
           keys.forEach((id,i)=>{
             const p=prefixes[i],cfg=UNIT_SPRITE_CONFIG[id];
+            premiumArt.set(id,{atlas:"legendary_premium",prefix:p});
             cfg.atlas="legendary_premium";
             cfg.frameFactor=160/256;
             cfg.originY=0.945;
@@ -386,12 +454,18 @@
         count++;
       }
 
+      for (const id of ["CABLE_DRUM_LOG","BARBARIAN_BARREL_VAN"]) {
+        const art=premiumArt.get(id), animKey="ROLL_"+id;
+        if(!art || this.anims.exists(animKey)) continue;
+        this.anims.create({key:animKey,frames:[2,3,4,5].map(i=>({key:art.atlas,frame:art.prefix+"_"+i})),frameRate:16,repeat:-1});
+        count++;
+      }
       assetDiagnostics.animationsRegistered += count;
     }
 
     registerVfxAnimations() {
-      if (!this.textures.exists("vfx_atlas")) return;
-      const tex = this.textures.get("vfx_atlas");
+      if (!this.textures.exists(activeVfxAtlas)) return;
+      const tex = this.textures.get(activeVfxAtlas);
       const vfxSets = [
         { key: "vfx_fire", prefix: "vfx_fire_", max: 9, fps: 18, repeat: 0 },
         { key: "vfx_arc", prefix: "vfx_arc_", max: 7, fps: 20, repeat: 0 },
@@ -405,7 +479,7 @@
         const frames = [];
         for (let i = 0; i < vs.max; i++) {
           const fn = `${vs.prefix}${i}`;
-          if (tex.has(fn)) frames.push({ key: "vfx_atlas", frame: fn });
+          if (tex.has(fn)) frames.push({ key: activeVfxAtlas, frame: fn });
         }
         if (frames.length > 0 && !this.anims.exists(vs.key)) {
           this.anims.create({
@@ -429,7 +503,12 @@
         manifestEntities: (manifest.entities || []).length,
         missingEntities: (manifest.entities || []).filter((e) => e.status === "MISSING").map((e) => e.id),
         partialEntities: (manifest.entities || []).filter((e) => e.status === "LOADED_PARTIAL" && !(UNIT_SPRITE_CONFIG[e.id]?.atlas === "legendary_premium" || /^core_redraw_/.test(UNIT_SPRITE_CONFIG[e.id]?.atlas || ""))).map((e) => e.id),
-        runtimeMissingObserved: Array.from(assetDiagnostics.missingCardIdsObserved)
+        runtimeMissingObserved: Array.from(assetDiagnostics.missingCardIdsObserved),
+        premiumCardArt: premiumArt.size,
+        completeRedrawLoaded: assetDiagnostics.completeRedrawLoaded,
+        completeRedrawMissing: assetDiagnostics.completeRedrawMissing,
+        environmentRedrawn: assetDiagnostics.environmentRedrawn,
+        effectsRedrawn: assetDiagnostics.effectsRedrawn
       };
       if (window.AndroidBridge && window.AndroidBridge.onAssetsVerified) {
         window.AndroidBridge.onAssetsVerified(JSON.stringify(report));
@@ -463,7 +542,7 @@
       const w = this.scale.width;
       const h = this.scale.height;
 
-      this.bgImage = this.add.image(w / 2, h / 2, "arena_bg").setDepth(0);
+      this.bgImage = this.add.image(w / 2, h / 2, activeArenaTexture).setDepth(0);
       this.fitBackground(w, h);
       this.arenaTintOverlay = this.add.rectangle(w / 2, h / 2, w, h, 0x000000, 0).setDepth(1);
 
@@ -519,7 +598,7 @@
     }
 
     createEnvironmentProps() {
-      if (!this.textures.exists("structures_vehicles_atlas")) return;
+      if (!this.textures.exists(activeEnvironmentAtlas)) return;
       const propSpecs = [
         { frame: "prop_cabinet_0", ax: 1.35, ay: 11.8, scale: 0.24 },
         { frame: "prop_cabinet_1", ax: 16.65, ay: 18.2, scale: 0.24 },
@@ -528,7 +607,7 @@
       ];
       for (const ps of propSpecs) {
         const shadow = this.add.ellipse(0, 0, 42, 18, 0x000000, 0.34).setDepth(5);
-        const sprite = this.add.sprite(0, 0, "structures_vehicles_atlas", ps.frame)
+        const sprite = this.add.sprite(0, 0, activeEnvironmentAtlas, ps.frame)
           .setOrigin(0.5, 0.85)
           .setScale(ps.scale)
           .setDepth(8);
@@ -536,9 +615,9 @@
       }
       this.layoutEnvironmentProps();
 
-      if (this.textures.exists("vfx_atlas")) {
+      if (this.textures.exists(activeVfxAtlas)) {
         for (let i = 0; i < 4; i++) {
-          const p = this.add.sprite(0, 0, "vfx_atlas", "vfx_arc_0")
+          const p = this.add.sprite(0, 0, activeVfxAtlas, "vfx_arc_0")
             .setScale(0.22)
             .setBlendMode(Phaser.BlendModes.ADD)
             .setAlpha(0.75)
@@ -598,7 +677,6 @@
       }
       this.syncDeploymentZones(state, sx, sy, unitPx);
       this.syncTowers(state.towers || [], sx, sy, unitPx, state);
-      this.syncSpellZones(state.spellZones || [], sx, sy, unitPx);
     }
 
     // Kotlin stays authoritative. Only visual interpolation runs on every display frame.
@@ -615,6 +693,7 @@
       this.renderDeltaMs = Math.max(1, Math.min(50, delta || 16.67));
       const sx = w / ARENA_W, sy = h / ARENA_H, unitPx = (sx + sy) * 0.5;
       this.syncUnits(state.units || [], sx, sy, unitPx);
+      this.syncSpellZones(state.spellZones || [], sx, sy, unitPx);
       this.syncVfx(state.vfx || [], sx, sy, unitPx);
       const pulseTime = ((state.fiberPulsePhase || 0) + Math.min(0.10, Math.max(0, time - this.lastStateTime) * 0.00035)) % 1;
       this.fiberPulses.forEach((p, i) => {
@@ -677,7 +756,20 @@
           let shieldRing = null;
           let missingLabel = null;
 
-          if ((isUramaki || isSamuraiCastle) && hasSushi) {
+          let premiumTower=false;
+          if (activeEnvironmentAtlas==="environment_complete") {
+            const prefix = isSamuraiCastle ? "tower_castle" : isUramaki ? "tower_sushi" :
+              "tower_"+(t.team==="PLAYER"?"blue":"red")+"_"+(isArlo?"core":"flank");
+            sprite=this.add.sprite(px,py,activeEnvironmentAtlas,prefix+"_0").setOrigin(.5,.948);
+            premiumTower=true;
+            if(isSamuraiCastle && hasSushi) {
+              const art=premiumArt.get("WASABI_SAMURAI");
+              samuraiOverlay=art ? this.add.sprite(px,py-24,art.atlas,art.prefix+"_0").setOrigin(.5,.92) :
+                this.add.sprite(px,py-24,"sushi_atlas","samurai_0").setOrigin(.5,.80);
+              chestOverlay=this.add.sprite(px,py+8,"sushi_atlas","sushi_chest_0").setOrigin(.5,.65).setVisible(false);
+              shieldRing=this.add.ellipse(px,py-8,96,62,0xfacc15,.08).setStrokeStyle(2.5,0xfacc15,.75).setVisible(false);
+            }
+          } else if ((isUramaki || isSamuraiCastle) && hasSushi) {
             const frame = isSamuraiCastle ? "samurai_castle_0" : "uramaki_tower_0";
             sprite = this.add.sprite(px, py, "sushi_atlas", frame).setOrigin(0.5, 0.74);
             if (isSamuraiCastle) {
@@ -719,7 +811,7 @@
             strokeThickness: 3
           }).setOrigin(0.5);
 
-          node = { shadow, sprite, samuraiOverlay, chestOverlay, shieldRing, missingLabel, barBg, barFill, hpText, tagText, wasDestroyed: false };
+          node = { shadow, sprite, samuraiOverlay, chestOverlay, shieldRing, missingLabel, barBg, barFill, hpText, tagText, premiumTower, wasDestroyed: false };
           this.towerNodes.set(t.id, node);
         }
 
@@ -728,7 +820,11 @@
         if (node.sprite) {
           const pulseScale = 1 + Math.sin(nowSec * 3.0 + px) * 0.015;
           node.sprite.setPosition(px, py).setScale(scaleMult * pulseScale, scaleMult).setDepth(depth);
-          if (isUramaki && this.textures.exists("sushi_atlas")) {
+          if(node.premiumTower) {
+            const prefix = isSamuraiCastle ? "tower_castle" : isUramaki ? "tower_sushi" :
+              "tower_"+(t.team==="PLAYER"?"blue":"red")+"_"+(isArlo?"core":"flank");
+            node.sprite.setFrame(prefix+"_"+(t.hitFlash>0||t.hp<t.maxHp*.5?1:0));
+          } else if (isUramaki && this.textures.exists("sushi_atlas")) {
             node.sprite.setFrame(t.hp < t.maxHp * 0.5 ? "uramaki_tower_1" : "uramaki_tower_0");
           } else if (isSamuraiCastle && this.textures.exists("sushi_atlas")) {
             node.sprite.setFrame(restoresUsed > 0 ? "samurai_castle_1" : "samurai_castle_0");
@@ -755,7 +851,8 @@
           const sScale = (unitPx / 22.0) * 0.56;
           node.samuraiOverlay.setPosition(px, py - 34 * (unitPx / 25)).setScale(sScale).setDepth(depth + 3);
           if (defeatAnim >= 0) {
-            node.samuraiOverlay.setFrame("samurai_5");
+            const art=premiumArt.get("WASABI_SAMURAI");
+            node.samuraiOverlay.setFrame(node.premiumTower&&art?art.prefix+"_7":"samurai_5");
             node.samuraiOverlay.setAlpha(Math.max(0.25, 1.0 - defeatAnim * 0.65));
             node.samuraiOverlay.setAngle(defeatAnim * 26);
             if (node.chestOverlay) {
@@ -768,7 +865,8 @@
             node.samuraiOverlay.setVisible(true).setAlpha(1).setAngle(0);
             const samFrame = restoresUsed > 0 ? (Math.floor(nowSec * 3) % 2 === 0 ? "samurai_4" : "samurai_2")
               : (Math.floor(nowSec * 2.5) % 2 === 0 ? "samurai_0" : "samurai_1");
-            node.samuraiOverlay.setFrame(samFrame);
+            const art=premiumArt.get("WASABI_SAMURAI");
+            node.samuraiOverlay.setFrame(node.premiumTower&&art?art.prefix+"_"+(restoresUsed>0?6:Math.floor(nowSec*3)%2):samFrame);
             if (node.chestOverlay) node.chestOverlay.setVisible(false);
           }
         }
@@ -1266,13 +1364,12 @@
           // Rolling 3D cable drum / barrel projectiles
           if ((z.cardId === "CABLE_DRUM_LOG" || z.cardId === "BARBARIAN_BARREL_VAN") &&
               this.textures.exists("structures_vehicles_atlas")) {
-            const drum = this.add.sprite(px, py - 6, "structures_vehicles_atlas", "cable_drum_log_0")
-              .setScale((unitPx / 22) * 0.54)
-              .setDepth(py + 20);
-            if (this.anims.exists("ROLLING_CABLE_DRUM")) {
-              drum.play("ROLLING_CABLE_DRUM");
-            }
-            node = { sprite: drum, isSolid: true };
+            const art=premiumArt.get(z.cardId);
+            const drum = this.add.sprite(px,py-6,art?art.atlas:"structures_vehicles_atlas",art?art.prefix+"_0":"cable_drum_log_0")
+              .setScale((unitPx / 22) * 0.54).setDepth(py+20);
+            const anim=art&&this.anims.exists("ROLL_"+z.cardId)?"ROLL_"+z.cardId:"ROLLING_CABLE_DRUM";
+            if(this.anims.exists(anim)) drum.play(anim);
+            node = { sprite: drum, isSolid: true, x:px, y:py, born:this.time.now };
             this.spellZoneNodes.set(z.id, node);
           } else {
             let animKey = "vfx_rage";
@@ -1288,8 +1385,8 @@
             else if (z.cardId === "STATIC_FIELD") { animKey = "vfx_arc"; tint = 0x22d3ee; }
             else if (z.cardId === "OPTIC_PRISM") { animKey = "vfx_rage"; tint = 0xec4899; }
 
-            const sprite = this.textures.exists("vfx_atlas")
-              ? this.add.sprite(px, py, "vfx_atlas", `${animKey}_0`)
+            const sprite = this.textures.exists(activeVfxAtlas)
+              ? this.add.sprite(px, py, activeVfxAtlas, `${animKey}_0`)
                   .setBlendMode(Phaser.BlendModes.ADD)
                   .setDepth(25)
                   .setTint(tint)
@@ -1297,23 +1394,34 @@
             if (sprite && this.anims.exists(animKey)) {
               sprite.play(animKey);
             }
-            node = { sprite, isSolid: false };
+            const art=premiumArt.get(z.cardId);
+            const emblem=art?this.add.sprite(px,py-8,art.atlas,art.prefix+"_0").setOrigin(.5,.5).setDepth(26).setAlpha(.82):null;
+            node = { sprite, emblem, isSolid: false, x:px, y:py, born:this.time.now };
             this.spellZoneNodes.set(z.id, node);
           }
         }
+        const k=1-Math.exp(-this.renderDeltaMs/43);
+        node.x+=(px-node.x)*k; node.y+=(py-node.y)*k;
         if (node.sprite) {
           if (node.isSolid) {
-            node.sprite.setPosition(px, py - 6).setScale((unitPx / 22) * 0.54).setDepth(py + 20);
+            node.sprite.setPosition(node.x,node.y-6).setScale((unitPx/22)*.54).setDepth(node.y+20);
           } else {
-            const targetScale = (z.radius * unitPx * 2.0) / 128;
-            node.sprite.setPosition(px, py).setScale(Math.max(0.5, targetScale)).setAlpha(0.82);
+            const targetScale=(z.radius*unitPx*2.0)/128;
+            node.sprite.setPosition(node.x,node.y).setScale(Math.max(.5,targetScale)).setAlpha(.82);
           }
+        }
+        if(node.emblem) {
+          const age=Math.max(0,(this.time.now-node.born)/1000);
+          const opacity=Math.max(0,.82-age*.85);
+          node.emblem.setPosition(node.x,node.y-8-Math.sin(Math.min(age,1)*Math.PI)*6)
+            .setScale(Math.min(.44,Math.max(.18,z.radius*unitPx/240))).setAlpha(opacity);
         }
       }
 
       for (const [id, node] of this.spellZoneNodes.entries()) {
         if (!seen.has(id)) {
           node.sprite?.destroy();
+          node.emblem?.destroy();
           this.spellZoneNodes.delete(id);
         }
       }
@@ -1407,13 +1515,13 @@
               strokeThickness: 3.5
             }).setOrigin(0.5).setDepth(1150);
             node = { type: "TEXT", obj: txt };
-          } else if (v.kind === "RING" && this.textures.exists("vfx_atlas")) {
+          } else if (v.kind === "RING" && this.textures.exists(activeVfxAtlas)) {
             const animKey =
               v.color === "ICE_BLUE" ? "vfx_ice" :
               v.color === "POISON_GREEN" ? "vfx_poison" :
               v.color === "RAGE_PURPLE" || v.color === "ATTENUATION_PURPLE" || v.color === "CHAOS_VIOLET" ? "vfx_rage" :
               v.color === "OTDR_CYAN" ? "vfx_arc" : "vfx_fire";
-            const sp = this.add.sprite(px, py, "vfx_atlas", `${animKey}_0`)
+            const sp = this.add.sprite(px, py, activeVfxAtlas, `${animKey}_0`)
               .setBlendMode(Phaser.BlendModes.ADD)
               .setDepth(950);
             if (this.anims.exists(animKey)) sp.play(animKey);
@@ -1429,13 +1537,13 @@
               }).setOrigin(0.5).setDepth(1155);
             }
             node = { type: "RING", obj: sp, label };
-          } else if (v.kind === "PARTICLE" && this.textures.exists("vfx_atlas")) {
+          } else if (v.kind === "PARTICLE" && this.textures.exists(activeVfxAtlas)) {
             const frame =
               v.pKind === "ELECTRIC_SPARK" ? "vfx_arc_1" :
               v.pKind === "ICE_SHARD" ? "vfx_ice_1" :
               v.pKind === "POISON_BUBBLE" ? "vfx_poison_1" :
               v.pKind === "EXPLOSION_FIRE" ? "vfx_fire_3" : "vfx_spark_2";
-            const sp = this.add.sprite(px, py, "vfx_atlas", frame)
+            const sp = this.add.sprite(px, py, activeVfxAtlas, frame)
               .setBlendMode(Phaser.BlendModes.ADD)
               .setDepth(920);
             if (v.pKind === "BLOOD_DROP") sp.setTint(0xdc2626);
@@ -1472,8 +1580,8 @@
     }
 
     spawnOneShotVfx(animKey, x, y, scale) {
-      if (!this.textures.exists("vfx_atlas") || !this.anims.exists(animKey)) return;
-      const sp = this.add.sprite(x, y, "vfx_atlas")
+      if (!this.textures.exists(activeVfxAtlas) || !this.anims.exists(animKey)) return;
+      const sp = this.add.sprite(x, y, activeVfxAtlas)
         .setScale(scale)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(980);
@@ -1534,7 +1642,12 @@
         failedAssets: assetDiagnostics.failedAssets,
         animationsRegistered: assetDiagnostics.animationsRegistered,
         missingObserved: Array.from(assetDiagnostics.missingCardIdsObserved),
-        fps: Math.round(game.loop.actualFps || 0)
+        fps: Math.round(game.loop.actualFps || 0),
+        premiumCardArt: premiumArt.size,
+        completeRedrawLoaded: assetDiagnostics.completeRedrawLoaded,
+        completeRedrawMissing: assetDiagnostics.completeRedrawMissing,
+        environmentRedrawn: assetDiagnostics.environmentRedrawn,
+        effectsRedrawn: assetDiagnostics.effectsRedrawn
       };
     }
   };

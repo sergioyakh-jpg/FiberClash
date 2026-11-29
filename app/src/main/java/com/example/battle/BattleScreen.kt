@@ -129,7 +129,12 @@ private data class PhaserAssetReport(
     val animationsRegistered: Int = 0,
     val missingEntities: List<String> = emptyList(),
     val partialEntities: List<String> = emptyList(),
-    val runtimeMissingObserved: List<String> = emptyList()
+    val runtimeMissingObserved: List<String> = emptyList(),
+    val premiumCardArt: Int = 0,
+    val completeRedrawLoaded: Int = 0,
+    val completeRedrawMissing: List<String> = emptyList(),
+    val environmentRedrawn: Boolean = false,
+    val effectsRedrawn: Boolean = false
 )
 
 @Composable
@@ -825,7 +830,12 @@ private fun parsePhaserReport(jsonStr: String): PhaserAssetReport {
             animationsRegistered = obj.optInt("animationsRegistered", 0),
             missingEntities = arrToList("missingEntities"),
             partialEntities = arrToList("partialEntities"),
-            runtimeMissingObserved = arrToList("runtimeMissingObserved")
+            runtimeMissingObserved = arrToList("runtimeMissingObserved"),
+            premiumCardArt = obj.optInt("premiumCardArt", 0),
+            completeRedrawLoaded = obj.optInt("completeRedrawLoaded", 0),
+            completeRedrawMissing = arrToList("completeRedrawMissing"),
+            environmentRedrawn = obj.optBoolean("environmentRedrawn", false),
+            effectsRedrawn = obj.optBoolean("effectsRedrawn", false)
         )
     }.getOrDefault(PhaserAssetReport())
 }
@@ -1143,7 +1153,7 @@ private fun AssetDiagnosticsModal(
                 }
             }
             CartoonText(
-                text = "Loaded Atlases (${report.loadedAtlases.size}/10): ${report.loadedAtlases.joinToString(", ")}",
+                text = "Loaded Atlases (${report.loadedAtlases.size}): ${report.loadedAtlases.joinToString(", ")}",
                 fontSize = 11.sp,
                 color = GreenBright,
                 maxLines = 3,
@@ -1155,6 +1165,22 @@ private fun AssetDiagnosticsModal(
                 color = BlueBright,
                 strokeWidthPx = 2.5f
             )
+            CartoonText(
+                text = L10n.t(lang, "Новый арт", "Nuova grafica") + ": ${report.premiumCardArt}/125 • " +
+                    L10n.t(lang, "Арена", "Arena") + ": " + (if (report.environmentRedrawn) "OK" else "LEGACY") + " • VFX: " +
+                    (if (report.effectsRedrawn) "OK" else "LEGACY"),
+                fontSize = 11.sp,
+                color = if (report.premiumCardArt == 125 && report.environmentRedrawn && report.effectsRedrawn) GreenBright else GoldBright,
+                maxLines = 3,
+                strokeWidthPx = 2.5f
+            )
+            if (report.completeRedrawMissing.isNotEmpty()) {
+                CartoonText(
+                    text = L10n.t(lang, "Дополнительный арт не установлен", "Grafica aggiuntiva non installata") +
+                        ": ${report.completeRedrawMissing.size}/96",
+                    fontSize = 10.sp, color = GoldBright, strokeWidthPx = 2f
+                )
+            }
             if (report.failedAssets.isNotEmpty()) {
                 CartoonText(
                     text = "Load Failures: ${report.failedAssets.joinToString(", ")}",
@@ -1181,7 +1207,7 @@ private fun AssetDiagnosticsModal(
                 strokeWidthPx = 2f
             )
             CartoonText(
-                text = "Missing 72f x 8dir Sprite Sheets (${report.missingEntities.size}): ${report.missingEntities.joinToString(", ")}",
+                text = "Missing assets (${report.missingEntities.size}): ${report.missingEntities.joinToString(", ")}",
                 fontSize = 10.sp,
                 color = Color(0xFFFCA5A5),
                 maxLines = 8,

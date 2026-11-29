@@ -1,7 +1,7 @@
 {
   "schemaVersion": "2.0.0",
   "engine": "Phaser 3.80.1",
-  "renderingPipeline": "Frame-independent 2.5D animation, cinematic card compositing, optional original core and premium hero RGBA atlases",
+  "renderingPipeline": "Storm Art: 125 card-specific visual sources with optional complete expansion, 2.5D frame-independent animation and separate environment and VFX atlases",
   "atlases": [
     {
       "key": "arena_bg",
@@ -915,6 +915,156 @@
       "imagePath": "sprites/core_redraw_4.png",
       "jsonPath": "sprites/core_redraw_4.json",
       "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_0",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_0.png",
+      "jsonPath": "sprites/complete_redraw_0.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_1",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_1.png",
+      "jsonPath": "sprites/complete_redraw_1.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_2",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_2.png",
+      "jsonPath": "sprites/complete_redraw_2.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_3",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_3.png",
+      "jsonPath": "sprites/complete_redraw_3.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_4",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_4.png",
+      "jsonPath": "sprites/complete_redraw_4.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_5",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_5.png",
+      "jsonPath": "sprites/complete_redraw_5.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_6",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_6.png",
+      "jsonPath": "sprites/complete_redraw_6.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_7",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_7.png",
+      "jsonPath": "sprites/complete_redraw_7.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_8",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_8.png",
+      "jsonPath": "sprites/complete_redraw_8.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_9",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_9.png",
+      "jsonPath": "sprites/complete_redraw_9.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_10",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_10.png",
+      "jsonPath": "sprites/complete_redraw_10.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_11",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_11.png",
+      "jsonPath": "sprites/complete_redraw_11.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_12",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_12.png",
+      "jsonPath": "sprites/complete_redraw_12.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_13",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_13.png",
+      "jsonPath": "sprites/complete_redraw_13.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_14",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_14.png",
+      "jsonPath": "sprites/complete_redraw_14.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_15",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_15.png",
+      "jsonPath": "sprites/complete_redraw_15.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "environment_complete",
+      "type": "atlas",
+      "imagePath": "sprites/environment_complete.png",
+      "jsonPath": "sprites/environment_complete.json",
+      "frameCount": 16,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "vfx_complete",
+      "type": "atlas",
+      "imagePath": "vfx/vfx_complete.png",
+      "jsonPath": "vfx/vfx_complete.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "arena_complete",
+      "type": "image",
+      "path": "env/arena_complete.jpg",
       "status": "OPTIONAL"
     }
   ]
