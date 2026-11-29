@@ -377,26 +377,13 @@
         }
       }
       canvas.refresh();
-      // Keep attack and seated poses in the original atlas; copy only stable, explicit poses
-      // into the same animation atlas, so switching state cannot change texture/pivot.
-      const posed=this.textures.createCanvas("legendary_action",size*8,size*4);
-      if(!posed)return;
-      const ac=posed.context;
-      for(let row=0;row<rows;row++){
-        const p=prefixes[row];
-        for(let i=0;i<8;i++){
-          const name=p+"_"+i;
-          const frame=source.get(name);
-          ac.drawImage(frame.source.image,frame.cutX,frame.cutY,frame.cutWidth,frame.cutHeight,i*size,row*size,size,size);
-          posed.add(name,0,i*size,row*size,size,size);
-        }
-      }
-      posed.refresh();
       // All poses of a given hero use a common pivot measured from standing frame.
       for(let row=0;row<rows;row++){
         const p=prefixes[row],cfg=UNIT_SPRITE_CONFIG[ids[row]];
-        cfg.travelAtlas="legendary_motion";
-        cfg.travelFrames=Array.from({length:8},(_,i)=>p+"_walk_"+i);
+        if(row!==2){
+          cfg.travelAtlas="legendary_motion";
+          cfg.travelFrames=Array.from({length:8},(_,i)=>p+"_walk_"+i);
+        }
         cfg.states.IDLE=[p+"_0",p+"_1"];
         cfg.states.WALK=[p+"_0",p+"_1",p+"_2",p+"_4"];
         cfg.states.RUN=cfg.states.WALK.slice();
@@ -404,9 +391,8 @@
         cfg.states.SPECIAL=[p+"_6"];
         cfg.states.DAMAGE=[p+"_0",p+"_1"];
         // Only Lesha's source death pose contains the gas effect.
-        cfg.states.DEATH=[p+"_7"];
+        cfg.states.DEATH=[row===3?p+"_7":p+"_0"];
       }
-      this.textures.remove("legendary_action");
       assetDiagnostics.loadedAtlases.push("legendary_motion");
     }
 
@@ -1418,7 +1404,10 @@
         if(moving)node.gaitDistance+=Math.min(.4,traveled);
         // A windup remains seated through the discharge, then returns to the standing pose.
         if(u.cardId==="ROMA_DEATH_SPLICER"){
-          if(u.heroWindup>0)node.weldUntil=nowSec+.35;
+          if(u.heroWindup>0){
+            if(!(node.lastWindup>0))node.weldStartedAt=nowSec;
+            node.weldUntil=nowSec+.35;
+          }
           if(node.lastWindup>0&&u.heroWindup<=0&&u.attackRecoil>0)node.weldUntil=nowSec+.30;
         }
         if ((u.attackRecoil || 0) > 0 && ((node.lastRecoil || 0)<=0 || u.attackRecoil>(node.lastRecoil||0)+.025) && !(u.heroWindup > 0)) {
@@ -1488,11 +1477,11 @@
             const stretch = Math.sin(u.jumpProgress * Math.PI) * 0.18;
             sxScale *= (1.0 - stretch * 0.45);
             syScale *= (1.0 + stretch);
-          } else if (!frozen && u.heroWindup > 0) {
-            // Roma stays in his actual seated/splicing pose throughout the preparation.
-            const weld = Math.sin(nowSec * 35) * 0.012;
-            sxScale *= 1.015 + weld;
-            syScale *= 0.98 - weld;
+          } else if (!frozen && u.cardId==="ROMA_DEATH_SPLICER" && (u.heroWindup>0||(!moving&&nowSec<(node.weldUntil||0)))) {
+            // Seated art is drawn at a different zoom than standing art. Scale it at the ground pivot.
+            const since=Math.max(0,nowSec-(node.weldStartedAt||nowSec));
+            const kneel=Math.min(1,since/.14);
+            sxScale*=1-.14*kneel;syScale*=1-.19*kneel;
           } else if (!frozen && fsmState === "IDLE") {
             const breath = Math.sin(nowSec * 2.5 + u.uid * 0.7) * (u.isBuilding ? 0 : .012);
             sxScale *= 1 - breath * 0.6;
@@ -1547,7 +1536,8 @@
           if(!frozen){
             if(u.cardId==="ROMA_DEATH_SPLICER"&&(u.heroWindup>0||(!gait&&nowSec<(node.weldUntil||0)))){
               // Walk -> kneel/sit -> weld -> discharge -> stand. Never insert this pose into the walk clip.
-              frame=(clips.ATTACK||[]).find(n=>n.endsWith("_6"))||(clips.SPECIAL||[])[0];
+              const kneeling=nowSec-(node.weldStartedAt||nowSec)<.10;
+              frame=kneeling?clips.IDLE[0]:(clips.ATTACK||[]).find(n=>n.endsWith("_6"))||(clips.SPECIAL||[])[0];
               if(u.heroWindup>0 && nowSec-(node.lastWeldSpark||-10)>.085){
                 node.lastWeldSpark=nowSec;
                 this.emitDebris(px+sx*.10,py-sx*.35,0x71dcff,2,sx*.36);
