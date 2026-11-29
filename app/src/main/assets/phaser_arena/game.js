@@ -246,7 +246,10 @@
       };
       const rect=(x,y,w,h,top,bottom,r=6)=>{
         const g=ctx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,top);g.addColorStop(1,bottom);
-        ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
+        ctx.fillStyle=g;ctx.beginPath();
+        if (typeof ctx.roundRect === "function") ctx.roundRect(x,y,w,h,r);
+        else {const q=Math.min(r,w/2,h/2);ctx.moveTo(x+q,y);ctx.arcTo(x+w,y,x+w,y+h,q);ctx.arcTo(x+w,y+h,x,y+h,q);ctx.arcTo(x,y+h,x,y,q);ctx.arcTo(x,y,x+w,y,q);ctx.closePath();}
+        ctx.fill();
       };
       const specs = ["rider","roma","panda","lesha"];
       for (let row=0; row<specs.length; row++) for(let i=0;i<8;i++){
