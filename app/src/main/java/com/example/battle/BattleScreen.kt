@@ -88,6 +88,14 @@ import com.example.model.ArenaId
 import com.example.model.BattleMode
 import com.example.model.CardCatalog
 import com.example.model.CardId
+import com.example.model.BattleEmote
+import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import kotlinx.coroutines.delay
 import com.example.model.CardRarity
 import com.example.model.CardType
 import com.example.model.ChaosModifierId
@@ -277,7 +285,8 @@ fun BattleScreen(
             state = state,
             previewCardId = activePreviewCardId,
             dragArenaPos = dragArenaPos,
-            dragValid = dragValid
+            dragValid = dragValid,
+            progress = progress
         )
         val quoted = JSONObject.quote(jsonPayload)
         wv.evaluateJavascript("window.FiberArena && window.FiberArena.updateState($quoted);", null)
@@ -445,6 +454,8 @@ fun BattleScreen(
                         }
                     }
                 )
+
+                BattleEmoteOverlay(progress, Modifier.align(Alignment.BottomStart).padding(8.dp))
 
                 // Asset Verification / Missing Assets HUD Pill (Top-Right over Arena)
                 val missingCount = assetReport.missingEntities.size + runtimeObservedMissing.size
@@ -844,7 +855,8 @@ private fun serializeBattleStateToPhaserJson(
     state: BattleState,
     previewCardId: CardId?,
     dragArenaPos: Offset?,
-    dragValid: Boolean
+    dragValid: Boolean,
+    progress: PlayerProgress
 ): String {
     val root = JSONObject()
 
@@ -902,6 +914,7 @@ private fun serializeBattleStateToPhaserJson(
         val obj = JSONObject()
         obj.put("uid", u.uid)
         obj.put("cardId", u.cardId.name)
+        if (u.team == Team.PLAYER) obj.put("premiumSkin", progress.cards[u.cardId]?.activeSkin?.name ?: "")
         obj.put("team", u.team.name)
         obj.put("x", u.x.toDouble())
         obj.put("y", u.y.toDouble())
@@ -1637,6 +1650,50 @@ private fun MatchResultOverlay(
                 fontSize = 18.sp,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+    }
+}
+
+
+@Composable
+private fun BattleEmoteOverlay(progress: PlayerProgress, modifier: Modifier = Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<BattleEmote?>(null) }
+    var nonce by remember { mutableIntStateOf(0) }
+    var lastSent by remember { mutableStateOf(0L) }
+    val scale = remember { Animatable(0f) }
+    val opacity = remember { Animatable(0f) }
+    LaunchedEffect(nonce) {
+        if (selected == null) return@LaunchedEffect
+        scale.snapTo(.2f); opacity.snapTo(1f)
+        scale.animateTo(1f, spring(dampingRatio=.48f, stiffness=500f))
+        delay(1400)
+        opacity.animateTo(0f,tween(220))
+        selected=null
+    }
+    Column(modifier,horizontalAlignment=Alignment.Start) {
+        selected?.let { emote ->
+            Box(Modifier.graphicsLayer { scaleX=scale.value;scaleY=scale.value;alpha=opacity.value }
+                .background(Color(0xF0172942),RoundedCornerShape(18.dp))
+                .border(2.dp,Color(0xFF76DAFF),RoundedCornerShape(18.dp)).padding(12.dp)) {
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(emote.glyph,fontSize=44.sp)
+                    CartoonText(emote.title(progress.language),fontSize=12.sp,color=Color.White,strokeWidthPx=2f)
+                }
+            }
+        }
+        Box {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xED152A41)).border(1.dp,Color(0xFF76DAFF),CircleShape)
+                .clickable { menu=true },contentAlignment=Alignment.Center){Text("☺",fontSize=25.sp,color=Color.White)}
+            DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                BattleEmote.entries.filter{it.price==0||it in progress.ownedEmotes}.forEach { emote ->
+                    DropdownMenuItem(text={Text(emote.glyph+"  "+emote.title(progress.language))},onClick={
+                        menu=false
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        if(now-lastSent>=1800L){lastSent=now;selected=emote;nonce++}
+                    })
+                }
+            }
         }
     }
 }
