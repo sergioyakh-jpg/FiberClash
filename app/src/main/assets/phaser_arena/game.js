@@ -257,9 +257,24 @@
       this.selectEnvironment();
       this.registerCharacterAnimations();
       this.registerVfxAnimations();
+      this.releaseUnusedTextures();
       this.emitVerificationReport();
 
       this.scene.start("ArenaScene");
+    }
+
+    releaseUnusedTextures() {
+      // Loaded old troop atlases are only needed if a card has no replacement.
+      // Keep environment and sushi assets for special mission overlays and legacy spell fallback.
+      const keep=new Set(Object.values(UNIT_SPRITE_CONFIG).map(c=>c.atlas));
+      keep.add(activeArenaTexture);keep.add(activeEnvironmentAtlas);keep.add(activeVfxAtlas);
+      keep.add("structures_vehicles_atlas");keep.add("sushi_atlas");
+      for(const key of ["bruce_atlas","technicians_atlas","heroes_extra_atlas","extended_troops_atlas","extended_heavy_atlas","extended_buildings_atlas","vfx_atlas","arena_bg"]){
+        if(!keep.has(key)&&this.textures.exists(key)&&typeof this.textures.remove==="function"){
+          this.textures.remove(key);
+          assetDiagnostics.loadedAtlases=assetDiagnostics.loadedAtlases.filter(k=>k!==key);
+        }
+      }
     }
 
     selectEnvironment() {
@@ -428,17 +443,24 @@
         if (!cfg.states || !this.textures.exists(cfg.atlas)) continue;
         const tex = this.textures.get(cfg.atlas);
         for (const [stateName, frameNames] of Object.entries(cfg.states)) {
-          const validFrames = frameNames
+          // Older sheets repeat the same four-frame attack several times. Play one clean strike.
+          let sequence=frameNames;
+          if(stateName==="ATTACK"&&frameNames.length>4)sequence=frameNames.slice(0,4);
+          if((stateName==="RUN"||stateName==="WALK")&&frameNames.length>4){
+            const unique=[...new Set(frameNames)];
+            if(unique.length>=2)sequence=unique;
+          }
+          const validFrames = sequence
             .filter((fn) => tex.has(fn))
             .map((fn) => ({ key: cfg.atlas, frame: fn }));
           if (validFrames.length === 0) continue;
           const animKey = `${cardId}_${stateName}`;
           const frameRate =
-            stateName === "RUN" ? 18 :
+            stateName === "RUN" ? 13 :
             stateName === "WALK" ? 13 :
-            stateName === "ATTACK" ? 20 :
-            stateName === "SPECIAL" ? 16 :
-            stateName === "DAMAGE" ? 15 : stateName === "DEATH" ? 12 : 6;
+            stateName === "ATTACK" ? 15 :
+            stateName === "SPECIAL" ? 12 :
+            stateName === "DAMAGE" ? 12 : stateName === "DEATH" ? 10 : 5;
           if (!this.anims.exists(animKey)) {
             this.anims.create({
               key: animKey,
@@ -1290,7 +1312,10 @@
             .setDepth(depth)
             .setFlipX(prev.flipX);
 
-          const animKey = `${u.cardId}_${fsmState}`;
+          // Keep the gait phase when speed passes the walk/run threshold.
+          const sharedGait=fsmState==="RUN"&&cfg.states.WALK&&cfg.states.RUN&&
+            [...new Set(cfg.states.WALK)].join("|")===[...new Set(cfg.states.RUN)].join("|");
+          const animKey = `${u.cardId}_${sharedGait?"WALK":fsmState}`;
           const attackRestart = fsmState === "ATTACK" && node.lastAttackAnimStart !== node.attackVisualStart;
           if (this.anims.exists(animKey) && (node.lastAnim !== animKey || attackRestart)) {
             node.sprite.play(animKey, false);
