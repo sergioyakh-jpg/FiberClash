@@ -350,8 +350,12 @@
         }catch(e){ /* the fallback still uses the real frame dimensions */ }
         boundsCache.set(key,result);return result;
       };
-      for(const [id,cfg] of Object.entries(UNIT_SPRITE_CONFIG)){
+      let previousAtlas="";
+      // Process one sheet at a time: do not retain all decoded RGBA copies on mobile.
+      const entries=Object.entries(UNIT_SPRITE_CONFIG).sort((a,b)=>a[1].atlas.localeCompare(b[1].atlas));
+      for(const [id,cfg] of entries){
         if(!this.textures.exists(cfg.atlas))continue;
+        if(cfg.atlas!==previousAtlas){sheetCache.clear();boundsCache.clear();previousAtlas=cfg.atlas;}
         const tex=this.textures.get(cfg.atlas);
         const names=[...new Set([...(cfg.states.IDLE||[]),...(cfg.states.WALK||[]),...(cfg.states.RUN||[]),...(cfg.states.ATTACK||[]),...(cfg.states.SPECIAL||[])])].filter(n=>tex.has(n));
         if(!names.length)continue;
@@ -1246,10 +1250,10 @@
           (prev.speed > .20 || gap > 1.15);
         this.lastPositions.set(u.uid, prev);
 
-        const hoverBob = u.isFlying ? Math.sin(nowSec * 5.2 + u.uid) * unitPx * 0.16 : 0;
+        const hoverBob = u.isFlying ? Math.sin(nowSec * 4.2 + u.uid) * sx * .07 : 0;
         const elev = u.jumpProgress >= 0
-          ? Math.sin(u.jumpProgress * Math.PI) * unitPx * 2.25
-          : (u.isFlying ? unitPx * 1.45 + hoverBob : 0);
+          ? Math.sin(Math.max(0,Math.min(1,u.jumpProgress))*Math.PI)*sx*1.1
+          : (u.isFlying?sx*.70+hoverBob:0);
         const py = groundY - elev;
         const dirInfo = this.resolveDirection(dx, dy, u.facingUp);
         // A direction stays latched while standing; repeated snapshots must not alternate flip states.
@@ -1333,8 +1337,8 @@
         const ringScale=sx*profile.w*.78/36;
         const depth = groundY + (u.isFlying ? 320 : 10);
         const shadowScale = (u.isFlying || u.jumpProgress >= 0) ? 0.72 : 1.0;
-        node.shadow.setPosition(px + 3, groundY + 5).setScale(shadowScale * ringScale * 1.15, shadowScale * ringScale * 0.85).setAlpha(u.isFlying ? 0.28 : 0.52).setDepth(depth - 2);
-        node.softShadow.setPosition(px+3,groundY+7).setScale(ringScale*1.24,ringScale*0.9).setAlpha(u.isFlying?0.10:0.21).setDepth(depth-4);
+        node.shadow.setPosition(px+sx*.045,groundY+sy*.06).setScale(shadowScale*ringScale*1.03,shadowScale*ringScale*.76).setAlpha(u.isFlying?.24:.42).setDepth(depth-2);
+        node.softShadow.setPosition(px+sx*.045,groundY+sy*.08).setScale(ringScale*1.14,ringScale*.75).setAlpha(u.isFlying?.08:.15).setDepth(depth-4);
         const skinColor={GOLD:0xffcf61,STORM:0x52dfff,VOID:0xcc83ff}[u.premiumSkin];
         node.aura.setFillStyle(skinColor || (u.team==="PLAYER"?0x1ba9f1:0xe94e6d));
         node.aura.setPosition(px,groundY+3).setScale(ringScale*(skinColor?1.27:1.05)).setAlpha(skinColor?.24+.07*Math.sin(nowSec*5+u.uid):u.haste>0?.24:.08).setDepth(depth-3);
@@ -1344,7 +1348,7 @@
             node.lastTrail=nowSec;this.emitDebris(px,groundY,skinColor,1,unitPx*.55);
           }
         }
-        node.teamBadge.setPosition(px, groundY + 4).setScale(ringScale).setDepth(depth - 1).setAlpha(0.65);
+        node.teamBadge.setPosition(px,groundY+sy*.05).setScale(ringScale).setDepth(depth-1).setAlpha(skinColor?.72:.36);
         node.lastX = px;
         node.lastY = py;
 
@@ -1417,9 +1421,9 @@
             const mag = Math.max(0.01, Math.hypot(dx, dy));
             xJitter += dx / mag * lunge * unitPx * (isVehicle ? 0.45 : 0.23);
             yDropOffset += dy / mag * lunge * unitPx * 0.16;
-            sxScale *= 1 + lunge * 0.075;
-            syScale *= 1 - lunge * 0.045;
-            tiltDeg += lunge * (prev.flipX ? -5 : 5);
+            sxScale *= 1+lunge*.018;
+            syScale *= 1-lunge*.012;
+            tiltDeg += lunge*(prev.flipX?-1.5:1.5);
           }
 
           if (u.freeze > 0) {
@@ -1487,7 +1491,7 @@
         }
 
         const bw = Math.max(16,Math.min(34,sx*profile.w*.85));
-        const barY = py - headOffset;
+        const barY = Math.max(12,py-headOffset);
         const hpFrac = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
         node.barBg.setPosition(px, barY).setDisplaySize(bw + 2, 4).setDepth(1040);
         node.displayHealth += (hpFrac - node.displayHealth) * (1 - Math.exp(-this.renderDeltaMs / 85));
