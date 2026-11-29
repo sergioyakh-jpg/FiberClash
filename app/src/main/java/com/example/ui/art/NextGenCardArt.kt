@@ -1,18 +1,42 @@
 package com.example.ui.art
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.model.CardId
+import com.example.model.CardCatalog
+import com.example.model.CardRarity
 import org.json.JSONObject
+import kotlin.math.*
+import kotlin.random.Random
 
-/** Rendered portraits when installed, otherwise reuse the in-game sprite atlas rather than flat icons. */
+/**
+ * One visual pipeline for the complete collection. Original rendered JPEGs take precedence.
+ * Other cards receive a newly composed portrait based on the existing sprite, not a generic icon.
+ * Cache is bounded by bytes, not by the number of cards, to protect memory on Android phones.
+ */
 internal object NextGenCardArt {
-    private val cache = LruCache<CardId, ImageBitmap>(96)
+    private val cache = object : LruCache<CardId, ImageBitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: CardId, value: ImageBitmap): Int = value.width * value.height * 4
+    }
+    private val atlasMeta = HashMap<String, JSONObject>()
     private val frames = mapOf(
         CardId.SHIELD_NIKO to ("technicians_atlas" to "niko_0"),
         CardId.SUMITOMO_WELDER to ("technicians_atlas" to "welder_0"),
@@ -117,32 +141,173 @@ internal object NextGenCardArt {
         CardId.LESHA_PINK_PHANTOM to ("heroes_extra_atlas" to "viktor_6")
     )
 
-    @Suppress("DEPRECATION")
+
+    private data class SpellScene(val atlas: String, val frame: String, val effect: String, val color: Int)
+    private val spells = mapOf(
+        CardId.OTDR_PULSE to SpellScene("technicians_atlas", "elena_0", "vfx_arc_4", 0xFF35C7FF.toInt()),
+        CardId.ATTENUATION_SPELL to SpellScene("structures_vehicles_atlas", "closure_0", "vfx_rage_3", 0xFFB65BFF.toInt()),
+        CardId.NAIL_VOLLEY_ARROWS to SpellScene("technicians_atlas", "archer_6", "vfx_spark_4", 0xFFFFD05A.toInt()),
+        CardId.NITROGEN_FREEZE to SpellScene("extended_troops_atlas", "cryo_golem_0", "vfx_ice_4", 0xFF74E4FF.toInt()),
+        CardId.ESPRESSO_RAGE to SpellScene("heroes_extra_atlas", "giuseppe_0", "vfx_rage_5", 0xFFFF934D.toInt()),
+        CardId.CABLE_DRUM_LOG to SpellScene("structures_vehicles_atlas", "cable_drum_log_0", "vfx_spark_2", 0xFFE2B75C.toInt()),
+        CardId.EPOXY_POISON to SpellScene("structures_vehicles_atlas", "closure_1", "vfx_poison_4", 0xFF8EE558.toInt()),
+        CardId.VACUUM_TORNADO to SpellScene("extended_heavy_atlas", "hydro_miner_0", "vfx_arc_2", 0xFF9DB7F1.toInt()),
+        CardId.ARC_LIGHTNING to SpellScene("structures_vehicles_atlas", "sparky_0", "vfx_arc_5", 0xFF7EDCFF.toInt()),
+        CardId.TRENCH_GRAVEYARD to SpellScene("extended_buildings_atlas", "b_tombstone_0", "vfx_rage_2", 0xFF8C83E5.toInt()),
+        CardId.ROCKET_SPLICE to SpellScene("heroes_extra_atlas", "firecracker_0", "vfx_fire_5", 0xFFFF763C.toInt()),
+        CardId.CLONE_SPLITTER to SpellScene("extended_troops_atlas", "spirit_glitch_0", "vfx_arc_1", 0xFF62F1D9.toInt()),
+        CardId.MIRROR_PATCH to SpellScene("extended_troops_atlas", "spirit_signal_0", "vfx_ice_3", 0xFFA6CFFF.toInt()),
+        CardId.BARREL_GOBLINS to SpellScene("extended_troops_atlas", "goblin_spear_0", "vfx_spark_5", 0xFFD5F567.toInt()),
+        CardId.SNOWBALL_FOAM to SpellScene("extended_troops_atlas", "cryo_golem_1", "vfx_ice_5", 0xFFC8F6FF.toInt()),
+        CardId.EARTHQUAKE_TRENCH to SpellScene("structures_vehicles_atlas", "jcb_1", "vfx_fire_3", 0xFFFFAC5A.toInt()),
+        CardId.HEAL_THERMOS to SpellScene("extended_heavy_atlas", "healer_0", "vfx_spark_6", 0xFF7CF6A6.toInt()),
+        CardId.ROYAL_DELIVERY_DROP to SpellScene("structures_vehicles_atlas", "barracks_0", "vfx_fire_4", 0xFFFFCE72.toInt()),
+        CardId.BARBARIAN_BARREL_VAN to SpellScene("structures_vehicles_atlas", "cable_drum_log_1", "vfx_fire_2", 0xFFFFA14C.toInt()),
+        CardId.ROYAL_SHIELD_DOME to SpellScene("technicians_atlas", "niko_0", "vfx_ice_2", 0xFF83C9FF.toInt()),
+        CardId.VOID_ATTENUATOR to SpellScene("extended_troops_atlas", "ghost_0", "vfx_rage_4", 0xFFB082FA.toInt()),
+        CardId.GOBLIN_CURSE_BUG to SpellScene("extended_troops_atlas", "goblin_drill_0", "vfx_poison_5", 0xFFA6E354.toInt()),
+        CardId.THERMAL_SMOKE to SpellScene("extended_buildings_atlas", "b_furnace_0", "vfx_fire_6", 0xFFF7825E.toInt()),
+        CardId.OPTIC_PRISM to SpellScene("extended_troops_atlas", "magic_archer_0", "vfx_arc_6", 0xFFC9AAFF.toInt())
+    )
+
     @Synchronized
     fun load(context: Context, id: CardId): ImageBitmap? {
         cache.get(id)?.let { return it }
         val assets = context.assets
-        val portrait = runCatching {
-            assets.open("nextgen/cards/${id.name}.jpg").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        val original = runCatching {
+            assets.open("nextgen/cards/${id.name}.jpg").use { BitmapFactory.decodeStream(it) }
         }.getOrNull()
-        if (portrait != null) {
-            cache.put(id, portrait)
-            return portrait
+        if (original != null) {
+            val result = original.asImageBitmap()
+            cache.put(id, result)
+            return result
         }
-        val (atlas, frame) = frames[id] ?: return null
-        return runCatching {
-            val root = "phaser_arena/sprites/$atlas"
-            val json = assets.open("$root.json").bufferedReader().use { JSONObject(it.readText()) }
-            val box = json.getJSONObject("frames").getJSONObject(frame).getJSONObject("frame")
-            val x=box.getInt("x"); val y=box.getInt("y")
-            val w=box.getInt("w"); val h=box.getInt("h")
-            val bitmap = assets.open("$root.png").use { stream ->
-                val decoder = BitmapRegionDecoder.newInstance(stream, false)
-                try { decoder?.decodeRegion(Rect(x, y, x+w, y+h), BitmapFactory.Options()) }
-                finally { decoder?.recycle() }
-            }?.asImageBitmap()
-            if (bitmap != null) cache.put(id, bitmap)
-            bitmap
-        }.getOrNull()
+        val scene = spells[id]
+        val pair = frames[id]
+        val atlas = scene?.atlas ?: pair?.first ?: return null
+        val frame = scene?.frame ?: pair?.second ?: return null
+        val subject = decode(context, atlas, frame) ?: return null
+        val effect = scene?.let { decode(context, "vfx_atlas", it.effect) }
+        val card = CardCatalog.get(id)
+        val accent = scene?.color ?: when (card.rarity) {
+            CardRarity.COMMON -> 0xFF50AED9.toInt()
+            CardRarity.RARE -> 0xFFF9A949.toInt()
+            CardRarity.EPIC -> 0xFFBE70ED.toInt()
+            CardRarity.LEGENDARY -> 0xFFFFCE6B.toInt()
+        }
+        val image = composePortrait(id, subject, effect, accent, card.spawnCount).asImageBitmap()
+        cache.put(id, image)
+        return image
+    }
+
+    @Suppress("DEPRECATION")
+    private fun decode(context: Context, atlas: String, frame: String): Bitmap? = runCatching {
+        val root = if (atlas == "vfx_atlas") "phaser_arena/vfx/$atlas" else "phaser_arena/sprites/$atlas"
+        val json = atlasMeta.getOrPut(atlas) {
+            context.assets.open("$root.json").bufferedReader().use { JSONObject(it.readText()) }
+        }
+        val box = json.getJSONObject("frames").getJSONObject(frame).getJSONObject("frame")
+        val x=box.getInt("x"); val y=box.getInt("y")
+        val w=box.getInt("w"); val h=box.getInt("h")
+        context.assets.open("$root.png").use { stream ->
+            val decoder = BitmapRegionDecoder.newInstance(stream, false)
+            try { decoder?.decodeRegion(Rect(x, y, x+w, y+h), BitmapFactory.Options()) }
+            finally { decoder?.recycle() }
+        }
+    }.getOrNull()
+
+    private fun composePortrait(id: CardId, sprite: Bitmap, effect: Bitmap?, accent: Int, count: Int): Bitmap {
+        val w = 360f
+        val h = 448f
+        val result = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(result)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+        fun color(alpha: Int): Int = (accent and 0x00FFFFFF) or (alpha.coerceIn(0,255) shl 24)
+        c.drawColor(0xFF081221.toInt())
+        p.shader = RadialGradient(w*.50f,h*.43f,w*.72f,
+            intArrayOf(color(175),color(65),0xFF081221.toInt()),floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
+        c.drawRect(0f,0f,w,h,p)
+        p.shader = null
+        val rng = Random(id.ordinal*997 + 37)
+        // Fine optical trails and sparks: different layout for every card, always behind the subject.
+        repeat(13) { j ->
+            val a = (j / 13f * PI * 2 + id.ordinal * .19).toFloat()
+            val x = w*.5f + cos(a)*w*.77f
+            val y = h*.44f + sin(a)*h*.73f
+            val path = Path().apply {
+                moveTo(x,y)
+                cubicTo(w*.50f+cos(a+.4f)*w*.34f,h*.48f+sin(a+.4f)*h*.30f,
+                    w*.5f+cos(a)*w*.25f,h*.46f+sin(a)*h*.19f,w*.5f,h*.46f)
+            }
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = if(j%3==0) 3.2f else 1.15f
+            p.color = color(if(j%3==0) 33 else 18)
+            c.drawPath(path,p)
+        }
+        p.style = Paint.Style.FILL
+        repeat(33) {
+            val x = rng.nextFloat()*w
+            val y = rng.nextFloat()*h*.88f
+            val r = .7f + rng.nextFloat()*1.7f
+            p.color = color(35+rng.nextInt(90))
+            c.drawCircle(x,y,r,p)
+        }
+        // Render the actual source frame with alpha-bound fitting.
+        val bounds = alphaBounds(sprite)
+        val scale = min((w*.94f)/bounds.width().coerceAtLeast(1), (h*.82f)/bounds.height().coerceAtLeast(1))
+        val sw = bounds.width()*scale
+        val sh = bounds.height()*scale
+        val x = (w-sw)*.5f
+        val y = h*.52f-sh*.5f
+        val subject = RectF(x,y,x+sw,y+sh)
+        if(effect!=null) {
+            p.alpha=150
+            val er=RectF(w*.02f,h*.09f,w*.98f,h*.84f)
+            c.drawBitmap(effect,null,er,p)
+            p.alpha=255
+        }
+        // Layered rim and contact shadow separate the portrait from its background.
+        p.shader = RadialGradient(w*.50f,h*.87f,w*.34f,0x99000000.toInt(),0x00000000,Shader.TileMode.CLAMP)
+        c.save(); c.scale(1f,.30f,w*.5f,h*.87f);c.drawCircle(w*.5f,h*.87f,w*.34f,p);c.restore()
+        p.shader=null
+        p.colorFilter=PorterDuffColorFilter(accent,PorterDuff.Mode.SRC_IN)
+        p.alpha=40
+        val halo=RectF(subject).apply { inset(-4f,-4f) }
+        c.drawBitmap(sprite,bounds,halo,p)
+        p.alpha=255
+        val matrix=ColorMatrix().apply { setSaturation(1.13f) }
+        matrix.postConcat(ColorMatrix(floatArrayOf(
+            1.06f,0f,0f,0f,1f, 0f,1.06f,0f,0f,1f, 0f,0f,1.06f,0f,1f, 0f,0f,0f,1f,0f)))
+        p.colorFilter=ColorMatrixColorFilter(matrix)
+        if(count>1) {
+            val sideW=sw*.66f;val sideH=sh*.66f
+            p.alpha=155
+            c.drawBitmap(sprite,bounds,RectF(w*.02f,y+sh*.08f,w*.02f+sideW,y+sh*.08f+sideH),p)
+            c.drawBitmap(sprite,bounds,RectF(w*.98f-sideW,y+sh*.08f,w*.98f,y+sh*.08f+sideH),p)
+            p.alpha=255
+        }
+        c.drawBitmap(sprite,bounds,subject,p)
+        p.colorFilter=null
+        p.alpha=255
+        p.shader=LinearGradient(0f,h*.75f,0f,h,intArrayOf(0x00081221,0xDC081221.toInt()),null,Shader.TileMode.CLAMP)
+        c.drawRect(0f,h*.75f,w,h,p)
+        p.shader=null
+        return result
+    }
+
+    private fun alphaBounds(bitmap: Bitmap): Rect {
+        val w=bitmap.width; val h=bitmap.height
+        val px=IntArray(w*h)
+        bitmap.getPixels(px,0,w,0,0,w,h)
+        var l=w;var t=h;var r=0;var b=0
+        for(y in 0 until h) for(x in 0 until w) {
+            if((px[y*w+x] ushr 24)>30) {
+                if(x<l) l=x
+                if(x>r) r=x
+                if(y<t) t=y
+                if(y>b) b=y
+            }
+        }
+        return if(r>=l && b>=t) Rect(l,t,r+1,b+1) else Rect(0,0,w,h)
     }
 }

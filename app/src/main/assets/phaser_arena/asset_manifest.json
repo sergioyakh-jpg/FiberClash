@@ -1,7 +1,7 @@
 {
   "schemaVersion": "2.0.0",
   "engine": "Phaser 3.80.1",
-  "renderingPipeline": "Enhanced 2.5D RGBA atlases, runtime hero composites and layered impact lighting",
+  "renderingPipeline": "Frame-independent 2.5D animation, cinematic card compositing, optional original core and premium hero RGBA atlases",
   "atlases": [
     {
       "key": "arena_bg",
@@ -79,6 +79,14 @@
       "imagePath": "vfx/vfx_atlas.png",
       "jsonPath": "vfx/vfx_atlas.json",
       "frameCount": 48,
+      "status": "LOADED"
+    },
+    {
+      "key": "legendary_premium",
+      "type": "atlas",
+      "imagePath": "sprites/legendary_premium.png",
+      "jsonPath": "sprites/legendary_premium.json",
+      "frameCount": 32,
       "status": "LOADED"
     }
   ],
@@ -842,30 +850,72 @@
     {
       "id": "VADIK_THUNDER_RIDER",
       "category": "TROOP",
-      "atlas": "legendary_runtime",
-      "status": "LOADED_PARTIAL",
-      "note": "Runtime composite; bespoke rendered character atlas still required"
+      "atlas": "legendary_premium",
+      "status": "LOADED",
+      "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
     },
     {
       "id": "ROMA_DEATH_SPLICER",
       "category": "TROOP",
-      "atlas": "legendary_runtime",
-      "status": "LOADED_PARTIAL",
-      "note": "Runtime composite; bespoke rendered character atlas still required"
+      "atlas": "legendary_premium",
+      "status": "LOADED",
+      "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
     },
     {
       "id": "VADIK_CRIMSON_PANDA",
       "category": "TROOP",
-      "atlas": "legendary_runtime",
-      "status": "LOADED_PARTIAL",
-      "note": "Runtime composite; bespoke rendered character atlas still required"
+      "atlas": "legendary_premium",
+      "status": "LOADED",
+      "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
     },
     {
       "id": "LESHA_PINK_PHANTOM",
       "category": "TROOP",
-      "atlas": "legendary_runtime",
-      "status": "LOADED_PARTIAL",
-      "note": "Runtime composite; bespoke rendered character atlas still required"
+      "atlas": "legendary_premium",
+      "status": "LOADED",
+      "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
+    }
+  ],
+  "optionalAtlases": [
+    {
+      "key": "core_redraw_0",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_0.png",
+      "jsonPath": "sprites/core_redraw_0.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "core_redraw_1",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_1.png",
+      "jsonPath": "sprites/core_redraw_1.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "core_redraw_2",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_2.png",
+      "jsonPath": "sprites/core_redraw_2.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "core_redraw_3",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_3.png",
+      "jsonPath": "sprites/core_redraw_3.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "core_redraw_4",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_4.png",
+      "jsonPath": "sprites/core_redraw_4.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
     }
   ]
 }

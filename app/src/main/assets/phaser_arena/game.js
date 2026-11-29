@@ -16,6 +16,10 @@
     { key: "vfx_atlas", img: "vfx/vfx_atlas.png", json: "vfx/vfx_atlas.json" }
   ];
 
+  // Optional original core redraw: 25 isolated rendered subjects in five atlases.
+  const CORE_REDRAW_IDS = ["BRUCE","UZK_CREW","SUMITOMO_WELDER","BOSCH_HAMMER","DRONE_MINI","DEAD_END_CLOSURE","OTDR_PULSE","ATTENUATION_SPELL","COIL_192","STRIPPER_NINJA","GENERATOR_220V","DUCATO_VAN","ARCHER_LASER","SHOVEL_KNIGHT","CABLE_SWARM","AIR_DRONES_PACK","VALKYRIE_SAW","MUSKETEER_OTDR","PNEUMATIC_PRINCE","FOREMAN_WITCH","LASER_DRAGON","SHIELD_NIKO","SNIPER_VIKTOR","EXCAVATOR_GOLEM","NAIL_VOLLEY_ARROWS"];
+  const CORE_REDRAW_ATLASES = Array.from({length:5}, (_,i) => "core_redraw_"+i);
+
   function states8(p) {
     return {
       IDLE: [`${p}_0`, `${p}_0`, `${p}_1`, `${p}_1`, `${p}_0`, `${p}_0`, `${p}_1`, `${p}_1`],
@@ -197,7 +201,7 @@
 
     preload() {
       this.load.on("loaderror", (file) => {
-        if (!String(file.key).includes("legendary_premium")) assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
+        if (!/legendary_premium|core_redraw_/.test(String(file.key))) assetDiagnostics.failedAssets.push(file.key + ":" + file.url);
       });
 
       this.load.image("arena_bg", "env/arena_isometric_ftth.jpg");
@@ -207,6 +211,9 @@
       this.load.json("asset_manifest", "asset_manifest.json");
       // Optional original high-resolution artwork pack. Runtime composites remain a safe fallback.
       this.load.atlas("legendary_premium", "sprites/legendary_premium.png", "sprites/legendary_premium.json");
+      for (const key of CORE_REDRAW_ATLASES) {
+        this.load.atlas(key, "sprites/"+key+".png", "sprites/"+key+".json");
+      }
     }
 
     create() {
@@ -222,11 +229,36 @@
       }
 
       this.createLegendaryAtlas();
+      this.applyCoreRedraw();
       this.registerCharacterAnimations();
       this.registerVfxAnimations();
       this.emitVerificationReport();
 
       this.scene.start("ArenaScene");
+    }
+
+    applyCoreRedraw() {
+      for (let group=0; group<CORE_REDRAW_ATLASES.length; group++) {
+        const key=CORE_REDRAW_ATLASES[group];
+        if (!this.textures.exists(key)) continue;
+        const tex=this.textures.get(key);
+        const ids=CORE_REDRAW_IDS.slice(group*5,group*5+5);
+        if (!ids.every(id=>Array.from({length:8},(_,n)=>id.toLowerCase()+"_"+n).every(fn=>tex.has(fn)))) continue;
+        assetDiagnostics.loadedAtlases.push(key);
+        for (const id of ids) {
+          const cfg=UNIT_SPRITE_CONFIG[id];
+          if (!cfg) continue;
+          const p=id.toLowerCase();
+          cfg.atlas=key;
+          cfg.frameFactor=160/256;
+          cfg.originY=.945;
+          cfg.states={
+            IDLE:[p+"_0",p+"_1"],WALK:[p+"_2",p+"_3",p+"_4",p+"_5"],
+            RUN:[p+"_2",p+"_3",p+"_4",p+"_5"],ATTACK:[p+"_0",p+"_6",p+"_6",p+"_1"],
+            DAMAGE:[p+"_7",p+"_0"],SPECIAL:[p+"_6",p+"_6"],DEATH:[p+"_7"]
+          };
+        }
+      }
     }
 
     createLegendaryAtlas() {
@@ -326,11 +358,11 @@
           if (validFrames.length === 0) continue;
           const animKey = `${cardId}_${stateName}`;
           const frameRate =
-            stateName === "RUN" ? 13 :
-            stateName === "WALK" ? 10 :
-            stateName === "ATTACK" ? 14 :
-            stateName === "SPECIAL" ? 14 :
-            stateName === "DAMAGE" ? 12 : 8;
+            stateName === "RUN" ? 18 :
+            stateName === "WALK" ? 13 :
+            stateName === "ATTACK" ? 20 :
+            stateName === "SPECIAL" ? 16 :
+            stateName === "DAMAGE" ? 15 : stateName === "DEATH" ? 12 : 6;
           if (!this.anims.exists(animKey)) {
             this.anims.create({
               key: animKey,
@@ -396,7 +428,7 @@
         animationsRegistered: assetDiagnostics.animationsRegistered,
         manifestEntities: (manifest.entities || []).length,
         missingEntities: (manifest.entities || []).filter((e) => e.status === "MISSING").map((e) => e.id),
-        partialEntities: (manifest.entities || []).filter((e) => e.status === "LOADED_PARTIAL").map((e) => e.id),
+        partialEntities: (manifest.entities || []).filter((e) => e.status === "LOADED_PARTIAL" && !(UNIT_SPRITE_CONFIG[e.id]?.atlas === "legendary_premium" || /^core_redraw_/.test(UNIT_SPRITE_CONFIG[e.id]?.atlas || ""))).map((e) => e.id),
         runtimeMissingObserved: Array.from(assetDiagnostics.missingCardIdsObserved)
       };
       if (window.AndroidBridge && window.AndroidBridge.onAssetsVerified) {
@@ -418,6 +450,12 @@
       this.activeGags = [];
       this.currentLang = "RU";
       this.lastGlobalGagTime = 0;
+      this.frameState = null;
+      this.renderDeltaMs = 16.67;
+      this.lastStateTime = 0;
+      this.vfxMotion = new Map();
+      this.lastRenderWidth = 0;
+      this.lastRenderHeight = 0;
     }
 
     create() {
@@ -523,6 +561,8 @@
 
     syncBattleState(state) {
       if (!state || !this.scene.isActive()) return;
+      this.frameState = state;
+      this.lastStateTime = this.time.now;
       this.currentLang = state.lang === "IT" ? "IT" : "RU";
       const sx = this.scale.width / ARENA_W;
       const sy = this.scale.height / ARENA_H;
@@ -546,6 +586,11 @@
 
       this.ambientGfx.clear();
       const aw=this.scale.width, ah=this.scale.height;
+      // Graduated edge lighting brings a coherent blue/red team palette to every arena.
+      this.ambientGfx.fillStyle(0x113654,0.07);
+      this.ambientGfx.fillRect(0,ah*0.51,aw,ah*0.49);
+      this.ambientGfx.fillStyle(0x6a2431,0.055);
+      this.ambientGfx.fillRect(0,0,aw,ah*0.49);
       for(let j=0;j<7;j++){
         this.ambientGfx.fillStyle(0x020714,0.025+j*0.012);
         this.ambientGfx.fillRect(0,0,aw,ah*(0.012+j*0.012));
@@ -553,9 +598,29 @@
       }
       this.syncDeploymentZones(state, sx, sy, unitPx);
       this.syncTowers(state.towers || [], sx, sy, unitPx, state);
-      this.syncUnits(state.units || [], sx, sy, unitPx);
       this.syncSpellZones(state.spellZones || [], sx, sy, unitPx);
+    }
+
+    // Kotlin stays authoritative. Only visual interpolation runs on every display frame.
+    update(time, delta) {
+      const state = this.frameState;
+      if (!state) return;
+      const w = this.scale.width, h = this.scale.height;
+      if (w !== this.lastRenderWidth || h !== this.lastRenderHeight) {
+        this.lastPositions.clear();
+        this.vfxMotion.clear();
+        this.lastRenderWidth = w;
+        this.lastRenderHeight = h;
+      }
+      this.renderDeltaMs = Math.max(1, Math.min(50, delta || 16.67));
+      const sx = w / ARENA_W, sy = h / ARENA_H, unitPx = (sx + sy) * 0.5;
+      this.syncUnits(state.units || [], sx, sy, unitPx);
       this.syncVfx(state.vfx || [], sx, sy, unitPx);
+      const pulseTime = ((state.fiberPulsePhase || 0) + Math.min(0.10, Math.max(0, time - this.lastStateTime) * 0.00035)) % 1;
+      this.fiberPulses.forEach((p, i) => {
+        const f = (pulseTime + i * 0.25) % 1;
+        p.setPosition((i % 2 === 0 ? f : 1 - f) * w, this.toScreenY(15) + (i % 2 === 0 ? -4 : 4));
+      });
     }
 
     syncDeploymentZones(state, sx, sy, unitPx) {
@@ -754,9 +819,11 @@
 
     resolveAnimState(u, speedSq) {
       if (u.hp <= 0) return "DEATH";
-      if (u.hitFlash > 0.06 && u.stun <= 0) return "DAMAGE";
-      if (u.jumpProgress >= 0 || u.haste > 0) return "SPECIAL";
+      if (u.freeze > 0 || u.stun > 0) return "IDLE";
+      if (u.heroWindup > 0) return "SPECIAL";
       if (u.attackRecoil > 0) return "ATTACK";
+      if (u.hitFlash > 0.11) return "DAMAGE";
+      if (u.jumpProgress >= 0) return "SPECIAL";
       if (speedSq > 0.0035) return "RUN";
       if (speedSq > 0.00012) return "WALK";
       return "IDLE";
@@ -890,15 +957,32 @@
         seenUids.add(u.uid);
         const targetPx = u.x * sx;
         const targetGroundY = u.y * sy;
-        const prev = this.lastPositions.get(u.uid) || { x: u.x, y: u.y, sx: targetPx, sy: targetGroundY };
-        const dx = u.x - prev.x;
-        const dy = u.y - prev.y;
-
-        // Smooth interpolation for fluid 60 FPS motion between Kotlin engine ticks
-        const distSqScreen = (targetPx - prev.sx) * (targetPx - prev.sx) + (targetGroundY - prev.sy) * (targetGroundY - prev.sy);
-        const px = distSqScreen > 12000 ? targetPx : prev.sx + (targetPx - prev.sx) * 0.55;
-        const groundY = distSqScreen > 12000 ? targetGroundY : prev.sy + (targetGroundY - prev.sy) * 0.55;
-        this.lastPositions.set(u.uid, { x: u.x, y: u.y, sx: px, sy: groundY });
+        const prev = this.lastPositions.get(u.uid) || {
+          x: u.x, y: u.y, sx: targetPx, sy: targetGroundY, dx: 0, dy: u.facingUp ? -1 : 1,
+          lastMove: -100, lastPacket: this.lastStateTime, speed: 0, flipX: false, facing: 1
+        };
+        const stepX = u.x - prev.x, stepY = u.y - prev.y;
+        const rawMotion = Math.hypot(stepX, stepY);
+        if (rawMotion > 0.0001) {
+          const packetDelta = Math.max(16, Math.min(200, this.lastStateTime - prev.lastPacket));
+          prev.speed = rawMotion / (packetDelta * 0.001);
+          prev.dx = stepX; prev.dy = stepY;
+          if (Math.abs(stepX) > 0.012) prev.flipX = stepX < 0;
+          prev.lastMove = nowSec;
+        } else if (this.lastStateTime !== prev.lastPacket) {
+          prev.speed = 0;
+        }
+        prev.lastPacket = this.lastStateTime;
+        prev.x = u.x; prev.y = u.y;
+        const dx = prev.dx, dy = prev.dy;
+        const gap = Math.hypot(targetPx - prev.sx, targetGroundY - prev.sy);
+        const smoothing = 1 - Math.exp(-this.renderDeltaMs / 47);
+        const px = gap > Math.max(110, unitPx * 6) ? targetPx : prev.sx + (targetPx - prev.sx) * smoothing;
+        const groundY = gap > Math.max(110, unitPx * 6) ? targetGroundY : prev.sy + (targetGroundY - prev.sy) * smoothing;
+        prev.sx = px; prev.sy = groundY;
+        const moving = !u.isBuilding && u.freeze <= 0 && u.stun <= 0 && nowSec - prev.lastMove < 0.14 &&
+          (prev.speed > 0.05 || gap > 0.9);
+        this.lastPositions.set(u.uid, prev);
 
         const hoverBob = u.isFlying ? Math.sin(nowSec * 5.2 + u.uid) * unitPx * 0.16 : 0;
         const elev = u.jumpProgress >= 0
@@ -906,14 +990,17 @@
           : (u.isFlying ? unitPx * 1.45 + hoverBob : 0);
         const py = groundY - elev;
         const dirInfo = this.resolveDirection(dx, dy, u.facingUp);
-        const speedSq = dx * dx + dy * dy;
+        // A direction stays latched while standing; repeated snapshots must not alternate flip states.
+        const speedSq = moving ? (prev.speed > 2.45 ? 0.01 : 0.001) : 0;
         const fsmState = this.resolveAnimState(u, speedSq);
         const cfg = UNIT_SPRITE_CONFIG[u.cardId];
         const bossMult = u.isBoss ? 1.28 : 1.0;
 
         let node = this.unitNodes.get(u.uid);
         if (!node) {
+          const softShadow = this.add.ellipse(px, groundY + 5, 43, 19, 0x000000, 0.19);
           const shadow = this.add.ellipse(px, groundY + 4, 34, 14, 0x000000, 0.42);
+          const aura = this.add.ellipse(px, groundY + 3, 38, 17, u.team === "PLAYER" ? 0x1ba9f1 : 0xe94e6d, 0.10);
           const teamBadge = this.add.ellipse(px, groundY + 4, 36, 15, 0x000000, 0)
             .setStrokeStyle(2, u.team === "PLAYER" ? 0x38bdf8 : 0xef4444, 0.88);
           let sprite = null;
@@ -952,10 +1039,11 @@
           }).setOrigin(0.5).setVisible(false);
 
           node = {
-            shadow, teamBadge, sprite, missingBox, barBg, barFill, stunStars,
+            softShadow, shadow, aura, teamBadge, sprite, missingBox, barBg, barFill, stunStars,
             lastAnim: "", cardId: u.cardId, team: u.team, isBoss: !!u.isBoss,
             lastX: px, lastY: groundY, spawnTime: nowSec, lastGagSec: nowSec - 10,
-            wasJumping: false, lastBaseScale: 1
+            wasJumping: false, lastBaseScale: 1, lastRecoil: 0, attackVisualStart: -100,
+            lastHp: u.hp, lastWindup: -1, stride: 0, displayHealth: u.hp / Math.max(1, u.maxHp)
           };
           this.unitNodes.set(u.uid, node);
 
@@ -968,12 +1056,21 @@
 
         const perspective = 0.87 + 0.25 * Phaser.Math.Clamp(u.y / ARENA_H, 0, 1);
         const baseScale = (unitPx / 19.5) * (cfg ? cfg.scale : 0.48) * bossMult * perspective;
+        if ((u.attackRecoil || 0) > (node.lastRecoil || 0) + 0.035 && !(u.heroWindup > 0)) {
+          node.attackVisualStart = nowSec;
+        }
+        node.lastRecoil = u.attackRecoil || 0;
+        if (u.heroWindup > 0 && node.lastWindup <= 0) node.attackVisualStart = nowSec;
+        node.lastWindup = u.heroWindup || -1;
+        node.stride += this.renderDeltaMs * 0.001 * (moving ? Math.max(5, Math.min(15, prev.speed * 3.2)) : 3.4);
         node.lastBaseScale = baseScale;
         const ringScale = (unitPx / 22.0) * Math.max(0.85, (cfg ? cfg.scale : 0.48) * 2.15) * bossMult;
         const depth = groundY + (u.isFlying ? 320 : 10);
         const shadowScale = (u.isFlying || u.jumpProgress >= 0) ? 0.72 : 1.0;
         node.shadow.setPosition(px + 3, groundY + 5).setScale(shadowScale * ringScale * 1.15, shadowScale * ringScale * 0.85).setAlpha(u.isFlying ? 0.28 : 0.52).setDepth(depth - 2);
-        node.teamBadge.setPosition(px, groundY + 4).setScale(ringScale).setDepth(depth - 1);
+        node.softShadow.setPosition(px+3,groundY+7).setScale(ringScale*1.24,ringScale*0.9).setAlpha(u.isFlying?0.10:0.21).setDepth(depth-4);
+        node.aura.setPosition(px,groundY+3).setScale(ringScale*1.05).setAlpha(u.haste>0?0.24:0.08).setDepth(depth-3);
+        node.teamBadge.setPosition(px, groundY + 4).setScale(ringScale).setDepth(depth - 1).setAlpha(0.65);
         node.lastX = px;
         node.lastY = py;
 
@@ -986,7 +1083,7 @@
         node.wasJumping = isJumping;
 
         // Attack/special occasional gag
-        if (!isJumping && u.attackRecoil > 0.12 && nowSec - node.lastGagSec > 5.2 && Math.random() < 0.22) {
+        if (!isJumping && nowSec - node.attackVisualStart < 0.035 && nowSec - node.lastGagSec > 5.2 && Math.random() < 0.025) {
           this.spawnComicGag(px, py - 62, this.pickGagForCard(u.cardId, "ATTACK"), u.team, false);
           node.lastGagSec = nowSec;
         }
@@ -994,7 +1091,10 @@
         const headOffset = Math.max(36, 134 * baseScale);
         if (node.sprite && cfg) {
           // 2.5D motion juice + cartoon spawn squash & stretch + freeze shiver + haste jitter
-          const phase = nowSec * 6.5 + u.uid * 1.3;
+          const phase = node.stride + u.uid * 1.3;
+          const isVehicle = /VAN|PANDA|EXCAVATOR|CART|QUAD|COIL|GENERATOR|GEN$/.test(u.cardId);
+          const isDrone = !!u.isFlying;
+          const frozen = u.freeze > 0 || u.stun > 0;
           let sxScale = baseScale;
           let syScale = baseScale;
           let tiltDeg = 0;
@@ -1014,21 +1114,43 @@
             const stretch = Math.sin(u.jumpProgress * Math.PI) * 0.18;
             sxScale *= (1.0 - stretch * 0.45);
             syScale *= (1.0 + stretch);
-          } else if (fsmState === "IDLE") {
-            const breath = Math.sin(phase * 0.6) * 0.035;
-            sxScale *= (1.0 - breath * 0.5);
-            syScale *= (1.0 + breath);
-          } else if (fsmState === "WALK" || fsmState === "RUN") {
-            const strideBounce = Math.abs(Math.sin(phase)) * 0.055;
-            syScale *= (1.0 + strideBounce);
-            tiltDeg = Math.sin(phase) * (fsmState === "RUN" ? 5.0 : 2.8);
-          } else if (fsmState === "ATTACK") {
-            sxScale *= 1.09;
-            syScale *= 0.94;
+          } else if (!frozen && u.heroWindup > 0) {
+            // Roma stays in his actual seated/splicing pose throughout the preparation.
+            const weld = Math.sin(nowSec * 35) * 0.012;
+            sxScale *= 1.015 + weld;
+            syScale *= 0.98 - weld;
+          } else if (!frozen && fsmState === "IDLE") {
+            const breath = Math.sin(nowSec * 3.1 + u.uid * 0.7) * (u.isBuilding ? 0.008 : 0.027);
+            sxScale *= 1 - breath * 0.6;
+            syScale *= 1 + breath;
+          } else if (!frozen && (fsmState === "WALK" || fsmState === "RUN")) {
+            const strideBounce = Math.abs(Math.sin(phase));
+            if (isVehicle) {
+              yDropOffset -= strideBounce * unitPx * 0.045;
+              tiltDeg = Math.sin(phase * 0.6) * 1.9;
+            } else if (isDrone) {
+              tiltDeg = Math.sin(phase * 0.48) * 3.2;
+              yDropOffset -= Math.sin(phase * 0.7) * unitPx * 0.07;
+            } else {
+              yDropOffset -= strideBounce * unitPx * 0.085;
+              sxScale *= 1 - strideBounce * 0.025;
+              syScale *= 1 + strideBounce * 0.045;
+              tiltDeg = Math.sin(phase) * (fsmState === "RUN" ? 4.2 : 2.2);
+            }
+          }
+          if (!frozen && u.heroWindup <= 0 && nowSec - node.attackVisualStart < 0.28) {
+            const p = Math.max(0, (nowSec - node.attackVisualStart) / 0.28);
+            const lunge = Math.sin(p * Math.PI) * (1 - 0.45 * p);
+            const mag = Math.max(0.01, Math.hypot(dx, dy));
+            xJitter += dx / mag * lunge * unitPx * (isVehicle ? 0.45 : 0.23);
+            yDropOffset += dy / mag * lunge * unitPx * 0.16;
+            sxScale *= 1 + lunge * 0.075;
+            syScale *= 1 - lunge * 0.045;
+            tiltDeg += lunge * (prev.flipX ? -5 : 5);
           }
 
           if (u.freeze > 0) {
-            xJitter = Math.sin(nowSec * 44 + u.uid) * 2.2;
+            xJitter = Math.sin(nowSec * 24 + u.uid) * 0.7;
           } else if (u.haste > 0) {
             xJitter = Math.sin(nowSec * 52 + u.uid) * 1.6;
             tiltDeg += Math.cos(nowSec * 36) * 3.0;
@@ -1039,24 +1161,35 @@
             .setScale(sxScale * (cfg.frameFactor || 1), syScale * (cfg.frameFactor || 1))
             .setAngle(tiltDeg)
             .setDepth(depth)
-            .setFlipX(dirInfo.flipX);
+            .setFlipX(prev.flipX);
 
           const animKey = `${u.cardId}_${fsmState}`;
-          if (this.anims.exists(animKey) && node.lastAnim !== animKey) {
-            node.sprite.play(animKey, true);
+          const attackRestart = fsmState === "ATTACK" && nowSec - node.attackVisualStart < 0.022 && node.lastAttackAnimStart !== node.attackVisualStart;
+          if (this.anims.exists(animKey) && (node.lastAnim !== animKey || attackRestart)) {
+            node.sprite.play(animKey, false);
             node.lastAnim = animKey;
+            if (attackRestart) node.lastAttackAnimStart = node.attackVisualStart;
+          }
+          if (u.heroWindup > 0 && u.cardId === "ROMA_DEATH_SPLICER") {
+            node.sprite.anims.pause();
+            if (cfg.states.ATTACK.length) node.sprite.setFrame(cfg.states.ATTACK.find(n=>n.endsWith("_6")) || cfg.states.ATTACK[0]);
+          } else if (frozen) {
+            node.sprite.anims.pause();
+          } else {
+            node.sprite.anims.resume();
+            node.sprite.anims.timeScale = moving ? Math.max(0.75, Math.min(1.45, prev.speed / 2.6)) : 1;
           }
 
           if (u.hitFlash > 0.10) {
-            node.sprite.setTint(0xfef08a);
+            node.sprite.setTintFill(0xffe6bf);
           } else if (u.freeze > 0) {
-            node.sprite.setTint(0x67e8f9);
+            node.sprite.clearTint().setTint(0x9de8ff);
           } else if (u.poison > 0) {
-            node.sprite.setTint(0x84cc16);
+            node.sprite.clearTint().setTint(0xb4e86e);
           } else if (u.haste > 0) {
-            node.sprite.setTint(0xfde047);
+            node.sprite.clearTint().setTint(0xffe2a4);
           } else if (u.isClone) {
-            node.sprite.setTint(0x38bdf8).setAlpha(0.75);
+            node.sprite.clearTint().setTint(0x8ddaff).setAlpha(0.75);
           } else {
             node.sprite.clearTint().setAlpha(1);
           }
@@ -1068,7 +1201,8 @@
         const barY = py - headOffset;
         const hpFrac = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
         node.barBg.setPosition(px, barY).setDisplaySize(bw + 2, 6).setDepth(1040);
-        node.barFill.setPosition(px - bw / 2, barY).setDisplaySize(Math.max(0.1, bw * hpFrac), 4).setDepth(1041);
+        node.displayHealth += (hpFrac - node.displayHealth) * (1 - Math.exp(-this.renderDeltaMs / 85));
+        node.barFill.setPosition(px - bw / 2, barY).setDisplaySize(Math.max(0.1, bw * node.displayHealth), 4).setDepth(1041);
 
         if (u.stun > 0) {
           node.stunStars
@@ -1094,32 +1228,21 @@
             const deadSprite = node.sprite;
             const deathAnim = `${node.cardId}_DEATH`;
             if (this.anims.exists(deathAnim)) deadSprite.play(deathAnim, true);
-            if (Math.random() < 0.5) {
-              // Cartoon pancake flatten
-              this.tweens.add({
-                targets: deadSprite,
-                alpha: 0,
-                scaleY: deadSprite.scaleY * 0.22,
-                scaleX: deadSprite.scaleX * 1.52,
-                duration: 240,
-                ease: "Quad.easeOut",
-                onComplete: () => deadSprite.destroy()
-              });
-            } else {
-              // Cartoon comic spin-launch
-              this.tweens.add({
-                targets: deadSprite,
-                alpha: 0,
-                y: deadSprite.y - 34,
-                angle: deadSprite.angle + (Math.random() < 0.5 ? 240 : -240),
-                scaleX: deadSprite.scaleX * 0.55,
-                scaleY: deadSprite.scaleY * 0.55,
-                duration: 280,
-                ease: "Quad.easeOut",
-                onComplete: () => deadSprite.destroy()
-              });
-            }
+            const side = deadSprite.flipX ? -1 : 1;
+            this.tweens.add({
+              targets: deadSprite,
+              alpha: 0,
+              y: deadSprite.y + 8,
+              angle: deadSprite.angle + side * (node.isBoss ? 21 : 13),
+              scaleX: deadSprite.scaleX * 0.88,
+              scaleY: deadSprite.scaleY * 0.55,
+              duration: node.isBoss ? 480 : 350,
+              ease: "Cubic.easeIn",
+              onComplete: () => deadSprite.destroy()
+            });
           }
+          node.softShadow.destroy();
+          node.aura.destroy();
           node.shadow.destroy();
           node.teamBadge.destroy();
           node.missingBox?.destroy();
@@ -1201,7 +1324,11 @@
       this.impactGfx.clear();
       const seen = new Set();
 
-      for (const v of vfxList) {
+      const liveIds = new Set();
+      const elapsed = Math.min(0.045, Math.max(0, this.time.now - this.lastStateTime) * 0.001);
+      for (const raw of vfxList) {
+        liveIds.add(raw.id);
+        const v = { ...raw, progress: Math.max(0, Math.min(1, raw.progress + elapsed / Math.max(0.08, raw.duration || 0.55))) };
         if (v.kind === "LASER") {
           const x1 = v.fromX * sx, y1 = v.fromY * sy;
           const x2 = v.toX * sx, y2 = v.toY * sy;
@@ -1240,13 +1367,23 @@
 
         seen.add(v.id);
         let node = this.vfxNodes.get(v.id);
-        const px = v.x * sx;
-        const py = v.y * sy;
+        const targetX = v.x * sx, targetY = v.y * sy;
+        const motion = this.vfxMotion.get(v.id) || {x: targetX, y: targetY};
+        const k = 1 - Math.exp(-this.renderDeltaMs / 28);
+        motion.x += (targetX - motion.x) * k; motion.y += (targetY - motion.y) * k;
+        this.vfxMotion.set(v.id, motion);
+        const px = motion.x, py = motion.y;
         if(v.kind==="RING"){
           const p=Math.max(0,Math.min(1,v.progress||0));
           const col=v.color==="POISON_GREEN"?0x9fe738:v.color==="OTDR_CYAN"?0x35d7ff:v.color==="CHAOS_VIOLET"?0xff53cf:0xffa43f;
-          const radius=Math.max(5,(v.maxRadius||2)*unitPx*(0.18+0.82*p));
-          const a=(1-p);
+          const radius=Math.max(5,(v.maxRadius||2)*unitPx*(0.12+0.88*(1-Math.pow(1-p,2.4))));
+          const a=(1-p)*(1-p);
+          // Distinct hot flash and slower shockwave: layered additive effects without modifying hit detection.
+          if(p<0.24){
+            const flash=(1-p/0.24);
+            this.impactGfx.fillStyle(col,flash*0.32); this.impactGfx.fillEllipse(px,py,radius*1.65,radius*1.08);
+            this.impactGfx.fillStyle(0xffffff,flash*0.65); this.impactGfx.fillCircle(px,py,Math.max(3,unitPx*flash*0.32));
+          }
           this.impactGfx.fillStyle(col,a*0.08);this.impactGfx.fillEllipse(px,py,radius*2,radius*1.35);
           this.impactGfx.lineStyle(9,col,a*0.15);this.impactGfx.strokeEllipse(px,py,radius*2,radius*1.35);
           this.impactGfx.lineStyle(2,0xffffff,a*0.75);this.impactGfx.strokeEllipse(px,py,radius*2,radius*1.35);
@@ -1324,6 +1461,7 @@
         }
       }
 
+      for (const id of this.vfxMotion.keys()) if (!liveIds.has(id)) this.vfxMotion.delete(id);
       for (const [id, node] of this.vfxNodes.entries()) {
         if (!seen.has(id)) {
           node.obj?.destroy();
