@@ -88,6 +88,13 @@
       "jsonPath": "sprites/legendary_premium.json",
       "frameCount": 32,
       "status": "LOADED"
+    },
+    {
+      "key": "portal_duo",
+      "type": "svg-sheet",
+      "imagePath": "sprites/portal_duo.svg",
+      "frameCount": 8,
+      "status": "LOADED"
     }
   ],
   "entities": [
@@ -874,6 +881,13 @@
       "atlas": "legendary_premium",
       "status": "LOADED",
       "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
+    },
+    {
+      "id": "RICK_MORTY",
+      "category": "TROOP",
+      "atlas": "portal_duo",
+      "status": "LOADED",
+      "note": "Eight vector pose frames, portal attacks and Bruce summons"
     }
   ],
   "optionalAtlases": [
