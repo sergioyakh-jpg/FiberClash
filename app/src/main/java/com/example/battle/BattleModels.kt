@@ -81,7 +81,8 @@ data class ActiveUnit(
     val deathExplosionRadius: Float = 0f,
     val periodicSpawnId: CardId? = null,
     val periodicSpawnIntervalSec: Float = 0f,
-    val periodicSpawnTimerSec: Float = 0f
+    val periodicSpawnTimerSec: Float = 0f,
+    val heroWindupSec: Float = -1f
 )
 
 data class ActiveSpellZone(

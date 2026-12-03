@@ -11,6 +11,7 @@ import com.example.model.CardCatalog
 import com.example.model.CardDefinition
 import com.example.model.CardId
 import com.example.model.CardType
+import com.example.model.CardMod
 import com.example.model.ChaosModifierCatalog
 import com.example.model.ChaosModifierId
 import com.example.model.ChaosRuleVariant
@@ -1286,12 +1287,13 @@ class BattleEngine(
                 if (nextSpawnT <= 0f) {
                     val spawnDef = CardCatalog.get(u.periodicSpawnId)
                     val offsetDir = if (u.team == Team.PLAYER) -0.9f else 0.9f
-                    repeat(2) { k ->
-                        val sx = (u.x + (k - 0.5f) * 1.1f).coerceIn(1.0f, ARENA_WIDTH - 1.0f)
+                    val count = if (u.cardId == CardId.RICK_MORTY) 3 else 2
+                    repeat(count) { k ->
+                        val sx = (u.x + (k - (count - 1) / 2f) * 1.1f).coerceIn(1.0f, ARENA_WIDTH - 1.0f)
                         val sy = (u.y + offsetDir).coerceIn(1.5f, ARENA_HEIGHT - 1.5f)
                         newlySpawnedUnits.add(buildUnit(spawnDef, u.team, u.level, sx, sy, if (isPlayerUnit) chaosMods else emptySet()))
                     }
-                    vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 1.5f, RingColorKind.ATTENUATION_PURPLE, L10n.t(lang, "ПРИЗЫВ!", "RINFORZI!")))
+                    vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 1.8f, if (u.cardId == CardId.RICK_MORTY) RingColorKind.POISON_GREEN else RingColorKind.ATTENUATION_PURPLE, if (u.cardId == CardId.RICK_MORTY) "BRUCE PORTAL!" else L10n.t(lang, "ПРИЗЫВ!", "RINFORZI!")))
                     u = u.copy(periodicSpawnTimerSec = u.periodicSpawnIntervalSec)
                 } else {
                     u = u.copy(periodicSpawnTimerSec = nextSpawnT)
@@ -1334,6 +1336,18 @@ class BattleEngine(
             val effectiveRange = if (!targetIsUnit && enemyTowerIdx != null) u.rangeUnits + 0.9f else u.rangeUnits
             if (targetDist <= effectiveRange) {
                 if (u.attackTimerSec <= 0f) {
+                    if (u.cardId == CardId.ROMA_DEATH_SPLICER && u.heroWindupSec < 0f) {
+                        u = u.copy(heroWindupSec = 1.0f, attackRecoilSec = 1.0f)
+                        vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 3.8f, RingColorKind.OTDR_CYAN, "FUSION!", durationSec = 1f))
+                        unitsList[i] = u
+                        continue
+                    }
+                    if (u.cardId == CardId.ROMA_DEATH_SPLICER && u.heroWindupSec > 0f) {
+                        val remaining = (u.heroWindupSec - dt).coerceAtLeast(0f)
+                        unitsList[i] = u.copy(heroWindupSec = remaining, attackRecoilSec = 0.20f)
+                        if (remaining > 0f) continue
+                        u = unitsList[i]
+                    }
                     val dmgMult = if (!u.hasChargedHit && u.chargeMultiplier > 1f) {
                         u = u.copy(hasChargedHit = true)
                         u.chargeMultiplier
@@ -1341,7 +1355,7 @@ class BattleEngine(
                     val dealt = (u.damage * dmgMult).toInt()
                     val isCrit = dmgMult > 1f
 
-                    if (u.cardId == CardId.BRUCE && dmgMult > 1f && u.stunDurationOnDashSec > 0f) {
+                    if ((u.cardId == CardId.BRUCE || u.cardId == CardId.VADIK_THUNDER_RIDER) && dmgMult > 1f && u.stunDurationOnDashSec > 0f) {
                         vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 1.9f, RingColorKind.BRUCE_BARK_GOLD, L10n.t(lang, "ГАВ!", "BAU!")))
                         if (u.team == Team.PLAYER) {
                             soundEngine.play(SoundId.BRUCE_BARK)
@@ -1350,6 +1364,30 @@ class BattleEngine(
                     }
 
                     when (u.cardId) {
+                        CardId.RICK_MORTY -> {
+                            vfxList.add(LaserBeamVfx(nextVfxId++, u.x-0.18f, u.y, targetX, targetY, isElectricArc = true, isPlayer = u.team == Team.PLAYER))
+                            vfxList.add(RingExplosionVfx(nextVfxId++, targetX, targetY, u.splashRadius, RingColorKind.POISON_GREEN, "PORTAL!"))
+                            emitParticles(vfxList, targetX, targetY, ParticleKind.ELECTRIC_SPARK, 8, 3f)
+                            nextShake = max(nextShake, 0.42f)
+                            soundEngine.play(SoundId.WELDER_ARC)
+                        }
+                        CardId.ROMA_DEATH_SPLICER -> {
+                            vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.splashRadius, RingColorKind.OTDR_CYAN, "DEATH SPLICE!", durationSec = 0.85f))
+                            emitExplosionBurst(vfxList, u.x, u.y, small = false)
+                            nextShake = max(nextShake, 0.72f)
+                            soundEngine.play(SoundId.WELDER_ARC)
+                        }
+                        CardId.VADIK_THUNDER_RIDER, CardId.VADIK_CRIMSON_PANDA -> {
+                            vfxList.add(RingExplosionVfx(nextVfxId++, targetX, targetY, 1.6f, RingColorKind.BRUCE_BARK_GOLD, if (isCrit) "CHARGE!" else null))
+                            emitExplosionBurst(vfxList, targetX, targetY, small = true)
+                            nextShake = max(nextShake, 0.35f)
+                            soundEngine.play(if (u.cardId == CardId.VADIK_THUNDER_RIDER) SoundId.BRUCE_BARK else SoundId.BOSCH_IMPACT)
+                        }
+                        CardId.LESHA_PINK_PHANTOM -> {
+                            vfxList.add(LaserBeamVfx(nextVfxId++, u.x, u.y, targetX, targetY, isElectricArc = false, isPlayer = false))
+                            vfxList.add(RingExplosionVfx(nextVfxId++, targetX, targetY, 0.8f, RingColorKind.CHAOS_VIOLET))
+                            soundEngine.play(SoundId.PHANTOM_SHOT)
+                        }
                         CardId.SUMITOMO_WELDER, CardId.FOREMAN_WITCH, CardId.ELECTRO_WIZARD_TECH, CardId.INFERNO_LASER_TOWER -> {
                             vfxList.add(LaserBeamVfx(nextVfxId++, u.x, u.y, targetX, targetY, isElectricArc = true, isPlayer = u.team == Team.PLAYER))
                             emitParticles(vfxList, targetX, targetY, ParticleKind.ELECTRIC_SPARK, 6, 3.2f)
@@ -1399,8 +1437,8 @@ class BattleEngine(
                     var totalDealtThisStrike = 0
                     if (targetIsUnit && enemyUnitIdx != null) {
                         if (u.splashRadius > 0f) {
-                            val splashCenterX = if (u.cardId == CardId.VALKYRIE_SAW) u.x else targetX
-                            val splashCenterY = if (u.cardId == CardId.VALKYRIE_SAW) u.y else targetY
+                            val splashCenterX = if (u.cardId == CardId.VALKYRIE_SAW || u.cardId == CardId.ROMA_DEATH_SPLICER) u.x else targetX
+                            val splashCenterY = if (u.cardId == CardId.VALKYRIE_SAW || u.cardId == CardId.ROMA_DEATH_SPLICER) u.y else targetY
                             for (j in unitsList.indices) {
                                 val cand = unitsList[j]
                                 if (cand.team == enemyTeam && cand.hp > 0 && (!cand.isFlying || u.canHitAir)) {
@@ -1417,7 +1455,7 @@ class BattleEngine(
                             }
                         } else {
                             val victim = unitsList[enemyUnitIdx]
-                            val stunExtra = if ((u.cardId == CardId.BRUCE || u.cardId == CardId.SHIELD_NIKO || u.cardId == CardId.ELECTRO_WIZARD_TECH) &&
+                            val stunExtra = if ((u.cardId == CardId.BRUCE || u.cardId == CardId.VADIK_THUNDER_RIDER || u.cardId == CardId.SHIELD_NIKO || u.cardId == CardId.ELECTRO_WIZARD_TECH) &&
                                 (dmgMult > 1f || u.cardId == CardId.ELECTRO_WIZARD_TECH)
                             ) u.stunDurationOnDashSec else 0f
                             unitsList[enemyUnitIdx] = applyDamageToUnit(victim, dealt).copy(
@@ -1428,6 +1466,16 @@ class BattleEngine(
                             spawnHitFeedback(victim.x, victim.y, victim.isBiological, dealt, isCrit, vfxList, decalsList)
                         }
                     } else if (enemyTowerIdx != null) {
+                        if (u.cardId == CardId.ROMA_DEATH_SPLICER) {
+                            for (j in unitsList.indices) {
+                                val cand = unitsList[j]
+                                if (cand.team == enemyTeam && cand.hp > 0 && hypot(cand.x-u.x, cand.y-u.y) <= u.splashRadius) {
+                                    unitsList[j] = applyDamageToUnit(cand, dealt).copy(hitFlashSec = 0.14f)
+                                    totalDealtThisStrike += dealt
+                                    spawnHitFeedback(cand.x, cand.y, cand.isBiological, dealt, isCrit, vfxList, decalsList)
+                                }
+                            }
+                        }
                         val tower = towersList[enemyTowerIdx]
                         val towerDealt = if (isPlayerUnit) (dealt * towerDmgMultPlayer).toInt() else dealt
                         val newHp = (tower.hp - towerDealt).coerceAtLeast(0)
@@ -1451,12 +1499,13 @@ class BattleEngine(
                         u = u.copy(hp = (u.hp + vampHeal).coerceAtMost(u.maxHp))
                     }
 
-                    u = u.copy(attackTimerSec = u.attackSpeedSec, attackRecoilSec = 0.18f)
+                    u = u.copy(attackTimerSec = u.attackSpeedSec, attackRecoilSec = 0.18f, heroWindupSec = -1f)
                 }
                 unitsList[i] = u
                 continue
             }
 
+            if (u.heroWindupSec >= 0f) u = u.copy(heroWindupSec = -1f)
             if (!u.isBuilding && u.speedUnitsPerSec > 0f) {
                 var navX = targetX
                 var navY = targetY
@@ -1509,9 +1558,13 @@ class BattleEngine(
         }
 
         // Handle unit deaths: Blood/Explosion bursts + Death Explosion + Death-Spawn + Chaos Rebirth
-        val survivingUnits = mutableListOf<ActiveUnit>()
-        for (u in unitsList) {
-            if (u.hp <= 0) {
+        val processedDeaths = mutableSetOf<Int>()
+        while (true) {
+            val deathIndex = unitsList.indexOfFirst { it.hp <= 0 && it.uid !in processedDeaths }
+            if (deathIndex < 0) break
+            val u = unitsList[deathIndex]
+            processedDeaths.add(u.uid)
+            run {
                 if (u.isBiological) {
                     emitParticles(vfxList, u.x, u.y, ParticleKind.BLOOD_DROP, 14, 4.5f)
                     if (decalsList.size < 45) {
@@ -1537,15 +1590,21 @@ class BattleEngine(
                             towersList[j] = tw.copy(hp = (tw.hp - u.deathExplosionDamage).coerceAtLeast(0), hitFlashSec = 0.2f, isActive = true)
                         }
                     }
-                    vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.deathExplosionRadius, RingColorKind.TOWER_BOOM, "BOOM!"))
-                    emitExplosionBurst(vfxList, u.x, u.y, small = false, countScale = 2)
+                    if (u.cardId == CardId.LESHA_PINK_PHANTOM) {
+                        vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.deathExplosionRadius, RingColorKind.POISON_GREEN, "PRRRT!", durationSec = 1.2f))
+                        emitParticles(vfxList, u.x, u.y, ParticleKind.POISON_BUBBLE, 18, 3f)
+                        soundEngine.play(SoundId.PHANTOM_FART)
+                    } else {
+                        vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, u.deathExplosionRadius, RingColorKind.TOWER_BOOM, "BOOM!"))
+                        emitExplosionBurst(vfxList, u.x, u.y, small = false, countScale = 2)
+                    }
                     nextShake = max(nextShake, 0.85f)
                 }
 
                 if (u.deathSpawnId != null && u.deathSpawnCount > 0) {
                     val spawnDef = CardCatalog.get(u.deathSpawnId)
                     for (k in 0 until u.deathSpawnCount) {
-                        val offsetX = if (k == 0) -0.85f else 0.85f
+                        val offsetX = (k - (u.deathSpawnCount - 1) / 2f) * 1.15f
                         newlySpawnedUnits.add(
                             buildUnit(spawnDef, u.team, u.level, (u.x + offsetX).coerceIn(1f, ARENA_WIDTH - 1f), u.y, if (u.team == Team.PLAYER) chaosMods else emptySet())
                         )
@@ -1559,10 +1618,9 @@ class BattleEngine(
                     )
                     vfxList.add(RingExplosionVfx(nextVfxId++, u.x, u.y, 1.3f, RingColorKind.CHAOS_VIOLET, "REBIRTH!"))
                 }
-            } else {
-                survivingUnits.add(u)
             }
         }
+        val survivingUnits = unitsList.filter { it.hp > 0 }.toMutableList()
         survivingUnits.addAll(newlySpawnedUnits)
 
         // Tower Attacks (skip if frozen!)
@@ -2532,6 +2590,15 @@ class BattleEngine(
             }
         }
 
+        // Purchased gameplay mods are limited to solo missions; multiplayer remains deterministic.
+        if (isPlayer && mode == BattleMode.MISSION && !isOnlineCoop && coopLobbyId == null && duelOpponentNameOverride == null) {
+            when (progress.cards[def.id]?.activeMod) {
+                CardMod.ARMOR -> hpMult *= 1.12f
+                CardMod.TURBO -> speedMult *= 1.10f
+                CardMod.POWER -> dmgMult *= 1.08f
+                null -> Unit
+            }
+        }
         val hp = (def.scaledHp(level) * hpMult).toInt()
         val dmg = (def.scaledDamage(level) * dmgMult).toInt()
         val shield = (def.scaledShieldHp(level) * heroSynergyMult).toInt() + extraShield
@@ -2569,7 +2636,7 @@ class BattleEngine(
             deathExplosionRadius = deathExpRad,
             periodicSpawnId = def.periodicSpawnId,
             periodicSpawnIntervalSec = def.periodicSpawnIntervalSec,
-            periodicSpawnTimerSec = if (def.periodicSpawnIntervalSec > 0f) 2.2f else 0f
+            periodicSpawnTimerSec = if (def.id == CardId.RICK_MORTY) 9f else if (def.periodicSpawnIntervalSec > 0f) 2.2f else 0f
         )
     }
 

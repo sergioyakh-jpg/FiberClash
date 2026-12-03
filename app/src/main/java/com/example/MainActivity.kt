@@ -72,6 +72,7 @@ import com.example.ui.screens.IntroSplashScreen
 import com.example.ui.screens.LobbyViewModel
 import com.example.ui.screens.MissionsScreen
 import com.example.ui.screens.WarehouseScreen
+import com.example.ui.screens.MarketScreen
 import com.example.ui.theme.BlueBright
 import com.example.ui.theme.FiberClashTheme
 import com.example.ui.theme.GoldBright
@@ -86,6 +87,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (application as? FiberClashApplication)?.ensureFirebaseInitialized()
         enableEdgeToEdge()
         setContent {
             FiberClashTheme {
@@ -546,6 +548,7 @@ private fun AuthenticatedAppShell(
                         .fillMaxWidth()
                 ) {
                     when (selectedTab) {
+                        BottomTab.SHOP -> MarketScreen(progress = progress, onAction = vm::applyMarket, onUpgrade = vm::upgradeCard)
                         BottomTab.WAREHOUSE -> WarehouseScreen(
                             progress = progress,
                             nowMs = nowMs,

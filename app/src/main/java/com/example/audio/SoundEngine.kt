@@ -39,7 +39,9 @@ enum class SoundId {
     DEFEAT,
     EXPLOSION_BLAST,
     HERO_UNLOCK,
-    SAMURAI_GONG
+    SAMURAI_GONG,
+    PHANTOM_FART,
+    PHANTOM_SHOT
 }
 
 enum class MusicTrack { NONE, INTRO, BATTLE, JAPANESE }
@@ -141,6 +143,8 @@ class SoundEngine {
         buffers[SoundId.EXPLOSION_BLAST] = synthExplosionBlast()
         buffers[SoundId.HERO_UNLOCK] = synthHeroUnlock()
         buffers[SoundId.SAMURAI_GONG] = synthSamuraiGong()
+        buffers[SoundId.PHANTOM_FART] = synthPhantomFart()
+        buffers[SoundId.PHANTOM_SHOT] = synthPhantomShot()
         introMusicPcm = synthIntroThemeTrack()
         battleNormalPcm = synthBattleThemeTrack(overdrive = false)
         battleOverdrivePcm = synthBattleThemeTrack(overdrive = true)
@@ -174,7 +178,7 @@ class SoundEngine {
             val pcm = introMusicPcm ?: synthIntroThemeTrack().also { introMusicPcm = it }
             streamLoopingPcm(
                 getPcm = { pcm },
-                loopStartSample = (sampleRate * 3.8f).toInt().coerceAtMost(pcm.size - 1)
+                loopStartSample = 0
             )
         }
     }
@@ -316,146 +320,70 @@ class SoundEngine {
     /**
      * Synthesizes a 12.8s melodic electronic intro + groove track.
      */
-    private fun synthIntroThemeTrack(): ShortArray {
-        val bpm = 126f
-        val stepSec = 60f / bpm / 2f
-        val totalSec = 12.8f
-        val len = (sampleRate * totalSec).toInt()
-        val rng = Random(2026)
+    private fun synthIntroThemeTrack(): ShortArray = synthFiberStorm(118f, false)
+    private fun synthBattleThemeTrack(overdrive: Boolean): ShortArray = synthFiberStorm(if (overdrive) 168f else 140f, true)
 
-        val arpRoots = floatArrayOf(293.66f, 233.08f, 349.23f, 261.63f)
-        val bassRoots = floatArrayOf(73.42f, 58.27f, 87.31f, 65.41f)
-        val leadPattern = floatArrayOf(
-            587.33f, 698.46f, 880.00f, 698.46f, 783.99f, 698.46f, 587.33f, 523.25f,
-            466.16f, 587.33f, 698.46f, 587.33f, 659.25f, 587.33f, 523.25f, 440.00f
-        )
-
-        return ShortArray(len) { i ->
-            val t = i.toFloat() / sampleRate
-            val stepIdx = (t / stepSec).toInt()
-            val localStepT = t - stepIdx * stepSec
-            val barIdx = (stepIdx / 8) % 4
-            val rootArp = arpRoots[barIdx]
-            val rootBass = bassRoots[barIdx]
-
-            var mix = 0f
-
-            val arpMult = when (stepIdx % 4) {
-                0 -> 1.0f
-                1 -> 1.1892f
-                2 -> 1.4983f
-                else -> 2.0f
+    // Original "Fiber Storm": cinematic minor-key hybrid electronic battle theme.
+    // 8 bars, deterministic instrumentation, beat-aligned loop with soft boundaries.
+    private fun synthFiberStorm(bpm: Float, battle: Boolean): ShortArray {
+        val step = 60.0 / bpm / 2.0
+        val length = (64 * step * sampleRate).toInt()
+        val random = Random(774)
+        val roots = intArrayOf(50, 46, 53, 48, 50, 46, 55, 45)
+        val melody = intArrayOf(74, 77, 81, 79, 77, 74, 72, 69, 70, 74, 77, 79, 77, 74, 72, 70,
+            77, 81, 84, 81, 79, 77, 74, 72, 72, 76, 79, 81, 79, 76, 74, 69,
+            74, 77, 81, 84, 81, 79, 77, 74, 70, 74, 77, 82, 81, 77, 74, 70,
+            79, 82, 86, 82, 81, 79, 77, 74, 69, 73, 76, 81, 79, 76, 73, 74)
+        fun hz(midi: Int) = 440.0 * Math.pow(2.0, (midi - 69) / 12.0)
+        val fundamentals = roots.map { hz(it) }
+        val third = roots.mapIndexed { i, note -> hz(note + if (i == 1 || i == 2 || i == 3 || i == 5 || i == 7) 4 else 3) }
+        val fifth = roots.map { hz(it + 7) }
+        val lead = melody.map { hz(it) }
+        val tau = 2.0 * PI
+        return ShortArray(length) { i ->
+            val t = i.toDouble() / sampleRate
+            val n = (t / step).toInt().coerceIn(0, 63)
+            val u = t - n * step
+            val bar = n / 8
+            val beat = n % 8
+            val root = fundamentals[bar]
+            val env = (1.0 - exp(-u * 95)) * exp(-u * 5.2)
+            val noise = random.nextDouble() * 2 - 1
+            val barTime = (n % 8) * step + u
+            val padEnv = minOf(1.0, barTime * 10, (8 * step - barTime) * 10).coerceAtLeast(0.0)
+            var mix = (sin(tau * root * t) + 0.6 * sin(tau * third[bar] * t) + 0.65 * sin(tau * fifth[bar] * t)) * 0.09 * padEnv
+            val bass = root / 2
+            mix += (sin(tau * bass * u) + 0.45 * sin(tau * bass * 2 * u) + 0.15 * sin(tau * bass * 3 * u)) * env * 0.23
+            val freq = lead[n]
+            val vibrato = 0.035 * sin(tau * 5.0 * u)
+            val brass = sin(tau * freq * u + vibrato) + 0.38 * sin(tau * freq * 2 * u) + 0.17 * sin(tau * freq * 3 * u)
+            mix += brass * env * (if (battle) 0.15 else 0.19)
+            val pluck = if (beat % 2 == 0) fifth[bar] * 2 else third[bar] * 2
+            mix += sin(tau * pluck * u) * exp(-u * 15) * 0.07 * (1-exp(-u*160))
+            if (beat % 2 == 0) {
+                val kick = sin(tau * (48 * u + 125 * (1 - exp(-u * 30)) / 30))
+                mix += kick * exp(-u * 17) * (if (battle) 0.46 else 0.33)
             }
-            val arpFreq = rootArp * arpMult * if (t < 3.8f) 1f else 2f
-            val arpEnv = exp(-localStepT * 11f) * (1f - exp(-localStepT * 160f))
-            val arpTone = (sin(2.0 * PI * arpFreq * t) * 0.65 +
-                sin(2.0 * PI * arpFreq * 2.0 * t) * 0.25).toFloat()
-            mix += arpTone * arpEnv * 0.22f
-
-            val padEnv = (t / 0.8f).coerceIn(0f, 1f)
-            val pad = (sin(2.0 * PI * (rootArp * 0.5) * t) +
-                sin(2.0 * PI * (rootArp * 0.749) * t) * 0.7).toFloat()
-            mix += pad * padEnv * 0.11f
-
-            if (t in 2.4f..3.8f) {
-                val p = (t - 2.4f) / 1.4f
-                val riseFreq = 260f + 980f * p * p
-                val noise = (rng.nextFloat() * 2f - 1f) * 0.14f * p
-                mix += (sin(2.0 * PI * riseFreq * t).toFloat() * 0.16f * p) + noise
-            }
-
-            if (t >= 3.8f) {
-                val beatSec = stepSec * 2f
-                val beatT = (t - 3.8f) % beatSec
-
-                if (beatT < 0.18f) {
-                    val kickFreq = 46f + 130f * exp(-beatT * 28f)
-                    val kickEnv = exp(-beatT * 16f)
-                    mix += sin(2.0 * PI * kickFreq * beatT).toFloat() * kickEnv * 0.42f
-                }
-
-                val hatT = ((t - 3.8f + stepSec) % beatSec)
-                if (hatT < 0.055f) {
-                    val hatEnv = exp(-hatT * 75f)
-                    mix += (rng.nextFloat() * 2f - 1f) * hatEnv * 0.14f
-                }
-
-                val bassEnv = exp(-localStepT * 7.5f)
-                val bassWave = sin(2.0 * PI * rootBass * t).toFloat() * 0.75f +
-                    sin(2.0 * PI * rootBass * 2.0 * t).toFloat() * 0.35f
-                mix += bassWave * bassEnv * 0.28f
-
-                val leadFreq = leadPattern[stepIdx % leadPattern.size]
-                val leadEnv = exp(-localStepT * 4.5f) * (1f - exp(-localStepT * 120f))
-                val sawApprox = (sin(2.0 * PI * leadFreq * t) +
-                    0.45 * sin(2.0 * PI * leadFreq * 2.0 * t) +
-                    0.22 * sin(2.0 * PI * leadFreq * 3.0 * t)).toFloat()
-                mix += sawApprox * leadEnv * 0.17f
-            }
-
-            val limited = mix.coerceIn(-0.92f, 0.92f)
-            (limited * Short.MAX_VALUE).toInt().toShort()
+            if (beat == 2 || beat == 6) mix += (noise * 0.7 + sin(tau * 180 * u) * 0.3) * exp(-u * 30) * 0.22
+            if (beat % 2 == 1) mix += noise * exp(-u * 70) * 0.09
+            if (battle && (beat == 0 || beat == 5)) mix += sin(tau * (82 * u + 32 * (1-exp(-u*12))/12)) * exp(-u*8) * 0.14
+            val fade = minOf(1.0, t * 80, (length-i).toDouble() / (sampleRate * 0.016)).coerceAtLeast(0.0)
+            val saturated = mix / (1 + kotlin.math.abs(mix) * 0.55)
+            (saturated * fade * 32767).toInt().coerceIn(-32767,32767).toShort()
         }
     }
 
-    /**
-     * Clash-style Orchestral + Brass + War-Drum Battle March Loop.
-     * Supports normal speed (134 BPM) and Overtime/Chaos overdrive (164 BPM).
-     */
-    private fun synthBattleThemeTrack(overdrive: Boolean): ShortArray {
-        val bpm = if (overdrive) 164f else 134f
-        val stepSec = 60f / bpm / 2f
-        val stepsTotal = 32 // 4 bars of 8 eighth-notes
-        val totalSec = stepsTotal * stepSec
-        val len = (sampleRate * totalSec).toInt()
-        val rng = Random(if (overdrive) 808 else 404)
+    private fun synthPhantomFart(): ShortArray = ShortArray((sampleRate*0.52f).toInt()) { i ->
+        val t=i.toDouble()/sampleRate
+        val phase=2*PI*(95*t+15*(1-exp(-t*15)))
+        val buzz=sin(phase)+0.4*sin(phase*2)+0.25*sin(phase*3)
+        (buzz * exp(-t*5) * (0.65+0.35*sin(t*100)) * 10000).toInt().toShort()
+    }
 
-        // Heroic C minor -> Ab major -> Bb major -> G minor/dominant battle progression
-        val brassRoots = floatArrayOf(130.81f, 103.83f, 116.54f, 98.00f)
-        val melody = floatArrayOf(
-            523.25f, 523.25f, 622.25f, 587.33f, 523.25f, 392.00f, 466.16f, 523.25f,
-            415.30f, 415.30f, 523.25f, 466.16f, 415.30f, 392.00f, 349.23f, 415.30f,
-            466.16f, 466.16f, 587.33f, 523.25f, 466.16f, 392.00f, 466.16f, 587.33f,
-            392.00f, 493.88f, 587.33f, 622.25f, 587.33f, 493.88f, 392.00f, 466.16f
-        )
-
-        return ShortArray(len) { i ->
-            val t = i.toFloat() / sampleRate
-            val stepIdx = (t / stepSec).toInt().coerceIn(0, stepsTotal - 1)
-            val localT = t - stepIdx * stepSec
-            val barIdx = (stepIdx / 8) % 4
-            val root = brassRoots[barIdx]
-
-            var mix = 0f
-
-            // War-drum kick on beats 0, 2, 4, 6 + snare on 2 & 6
-            val beatIdx = stepIdx % 8
-            if (beatIdx % 2 == 0 && localT < 0.14f) {
-                val kf = 52f + 115f * exp(-localT * 30f)
-                mix += sin(2.0 * PI * kf * localT).toFloat() * exp(-localT * 18f) * (if (overdrive) 0.34f else 0.28f)
-            }
-            if ((beatIdx == 2 || beatIdx == 6 || (overdrive && beatIdx == 7)) && localT < 0.08f) {
-                mix += (rng.nextFloat() * 2f - 1f) * exp(-localT * 42f) * 0.16f
-            }
-
-            // Marching low brass staccato bass
-            val bassEnv = exp(-localT * 8.5f) * (1f - exp(-localT * 130f))
-            val lowBrass = (sin(2.0 * PI * (root * 0.5) * t) * 0.70 +
-                sin(2.0 * PI * root * t) * 0.35 +
-                sin(2.0 * PI * (root * 1.5) * t) * 0.18).toFloat()
-            mix += lowBrass * bassEnv * 0.22f
-
-            // Heroic horn lead
-            val leadFreq = melody[stepIdx] * if (overdrive) 1.059f else 1f
-            val leadEnv = exp(-localT * 5.2f) * (1f - exp(-localT * 110f))
-            val hornWave = (sin(2.0 * PI * leadFreq * t) +
-                0.5 * sin(2.0 * PI * leadFreq * 2.0 * t) +
-                0.28 * sin(2.0 * PI * leadFreq * 3.0 * t)).toFloat()
-            mix += hornWave * leadEnv * (if (overdrive) 0.16f else 0.13f)
-
-            val limited = mix.coerceIn(-0.88f, 0.88f)
-            (limited * Short.MAX_VALUE).toInt().toShort()
-        }
+    private fun synthPhantomShot(): ShortArray = ShortArray((sampleRate*0.24f).toInt()) { i ->
+        val t=i.toDouble()/sampleRate
+        val p=2*PI*(700*t+100*(1-exp(-t*20)))
+        ((sin(p)+0.3*sin(p*2))*exp(-t*17)*18000).toInt().toShort()
     }
 
     private fun synthUiClick(): ShortArray {
