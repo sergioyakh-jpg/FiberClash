@@ -45,7 +45,14 @@ for(const x of [.28,17.72])for(let i=0;i<15;i++){
   if(i%3===0){mesh(board,"box",0x516a70,x,.58,i*2+1,.48,.28,.48);mesh(board,"sphere",0xffd48b,x,.8,i*2+1,.10,.14,.10,0,0xff9634)}
 }
 for(const z of [1.1,28.9])for(const x of [1.2,16.8]){mesh(board,"cyl",0x514b38,x,.32,z,.11,.64,.11);mesh(board,"cone",0x347952,x,.78,z,.43,.9,.43);mesh(board,"cone",0x5ca36b,x,1.17,z,.32,.78,.32)}
-board.traverse(o=>{if(o.isMesh)o.castShadow=false});
+// Batch static board meshes by shared geometry and material: much fewer draw calls.
+board.updateMatrixWorld(true);
+const batches=new Map();
+board.traverse(o=>{if(o.isMesh){const k=o.geometry.uuid+"/"+o.material.uuid;if(!batches.has(k))batches.set(k,[]);batches.get(k).push(o)}});
+for(const list of batches.values()){
+  const m=new T.InstancedMesh(list[0].geometry,list[0].material,list.length);
+  list.forEach((o,i)=>{m.setMatrixAt(i,o.matrixWorld);o.removeFromParent()});m.instanceMatrix.needsUpdate=true;m.castShadow=false;m.receiveShadow=true;board.add(m);
+}
 function ring(c){const m=new T.Mesh(geo.ring,new T.MeshBasicMaterial({color:c,transparent:true,opacity:.8,depthWrite:false,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;scene.add(m);return m}
 const deployment=new T.Mesh(new T.PlaneGeometry(18,13.7),new T.MeshBasicMaterial({color:BLUE,transparent:true,opacity:.13,depthWrite:false,side:T.DoubleSide}));deployment.rotation.x=-Math.PI/2;deployment.position.set(9,.08,23.15);deployment.visible=false;scene.add(deployment);
 const preview=ring(BLUE);preview.visible=false;
@@ -107,17 +114,69 @@ function car(p,id,c){
 }
 function drone(p,c){const r=group(p);mesh(r,"sphere",c,0,0,0,.38,.19,.40);const rotors=[];for(const x of [-.43,.43])for(const z of [-.38,.38]){mesh(r,"box",STEEL,x*.55,0,z*.55,.08,.08,.5).rotation.y=Math.atan2(x,z);const rotor=group(r,x,.08,z);mesh(rotor,"box",DARK,0,0,0,.48,.03,.075);mesh(rotor,"box",DARK,0,0,0,.075,.03,.48);rotors.push(rotor)}mesh(r,"sphere",0x9ff4f0,0,-.05,.32,.13,.10,.09,0,0x41c7db);return{r,rotors}}
 function structure(p,id,c){const r=group(p);mesh(r,"box",STONE,0,.10,0,1.25,.20,1.25);mesh(r,"box",DARK,0,.64,0,1.02,1.0,1.02);mesh(r,"box",c,0,1.16,0,1.16,.16,1.16);const turret=group(r,0,1.34,0);mesh(turret,"cyl",STEEL,0,.10,0,.31,.25,.31,.5);mesh(turret,"box",STEEL,0,.19,.36,.22,.22,.68,.5);mesh(r,"box",0x89e4ff,0,.68,.522,.55,.18,.02,0,0x328dc6);return{r,turret}}
+// Clone skinned objects with their OWN bone trees, never share a mutable skeleton.
+function cloneRig(source){
+  const copy=source.clone(true),map=new Map();
+  function pair(a,b){map.set(a,b);a.children.forEach((x,i)=>pair(x,b.children[i]))}pair(source,copy);
+  source.traverse(o=>{if(!o.isSkinnedMesh)return;const m=map.get(o);m.skeleton=o.skeleton.clone();m.skeleton.bones=o.skeleton.bones.map(b=>map.get(b));m.bind(m.skeleton,o.bindMatrix)});
+  return copy;
+}
+function makeRig(parent,key,id,height){
+  const asset=window.FiberModels?.get(key);if(!asset)return null;
+  try{
+    const model=cloneRig(asset.scene);model.updateMatrixWorld(true);
+    const bounds=new T.Box3().setFromObject(model),dim=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+    if(!Number.isFinite(dim.y)||dim.y<.01)return null;
+    const r=group(parent),scale=height/dim.y;
+    model.scale.setScalar(scale);model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);r.add(model);
+    model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false}});
+    const mixer=new T.AnimationMixer(model),clips=new Map(asset.animations.map(c=>[c.name,c]));
+    const actions=new Map();
+    function action(name){if(!clips.has(name))return null;if(!actions.has(name))actions.set(name,mixer.clipAction(clips.get(name)));return actions.get(name)}
+    const a=action("idle")||action("static");if(a)a.play();
+    if(key!=="dog"){
+      const hand=model.getObjectByName("arm-right");
+      if(hand){
+        if(id.includes("LESHA")){mesh(hand,"box",0xff5eb9,0,-.071,.045,.080,.045,.08,.2);mesh(hand,"sphere",0xffd0ed,0,-.045,.074,.024,.024,.024,0,0xff58c0)}
+        else if(/SHOVEL|KNIGHT|NINJA|SAMURAI|RONIN/.test(id)){mesh(hand,"box",STEEL,0,-.10,.035,.025,.22,.022,.6)}
+        else if(/LASER|OTDR|SNIPER|ARCHER|MUSKETEER|WIZARD/.test(id)){mesh(hand,"box",STEEL,0,-.07,.065,.045,.045,.14,.4)}
+      }
+    }
+    return {r,model,mixer,clips,action,current:a,name:a?"idle":"",key,height}
+  }catch(e){console.warn("Rig fallback",key,e);return null}
+}
+function animateRig(r,dt,moving,attack,sitting,dead,frozen,speed){
+  let name=dead?(r.key==="dog"?"idle":"die"):sitting?"sit":attack?(r.key==="dog"?"eat":"holding-right-shoot"):moving?(r.key==="dog"?(speed>2.8?"run":"walk"):(speed>3.1?"sprint":"walk")):"idle";
+  if(!r.clips.has(name))name=r.clips.has("idle")?"idle":"static";
+  if(name!==r.name){
+    const next=r.action(name);
+    if(next){
+      const previous=r.current;
+      next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1);
+      const once=name==="die"||name==="sit"||name==="holding-right-shoot";
+      next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;next.play();
+      if(previous&&previous!==next)previous.crossFadeTo(next,.10,false);
+      r.current=next;r.name=name;
+    }
+  }
+  if(r.current){
+    r.current.paused=!!frozen;
+    if(name==="walk"||name==="sprint"||name==="run")r.current.setEffectiveTimeScale(clamp(speed/2.0,.65,1.6));
+    else if(name==="holding-right-shoot")r.current.setEffectiveTimeScale(Math.max(1,r.current.getClip().duration/.32));
+  }
+  r.mixer.update(dt);
+}
 function makeUnit(u){
   const r=group(scene),id=u.cardId||"",c=team(u),body=group(r);
   let kind="person",parts;
   const variation=[0x3686ab,0x447f76,0x9a7849,0x7969a1,0x4c6589][hash(id)%5];
   if(id==="VADIK_THUNDER_RIDER"){kind="rider";const d=dog(body);d.r.scale.setScalar(1.12);const human=person(body,id,c,.76);human.r.position.y=.54;human.legs.forEach(l=>{l.pivot.rotation.x=-.65;l.end.rotation.x=.8});parts={d,human}}
   else if(id==="RICK_MORTY"){kind="duo";const a=person(body,"RICK",0xeeeecc,.92),b=person(body,"MORTY",0xe7cd52,.77);a.r.position.x=-.33;b.r.position.x=.36;parts={a,b}}
-  else if(id==="BRUCE"||/BRUCE_SWARM/.test(id)){kind="dog";parts=dog(body)}
+  else if(id==="BRUCE"||/BRUCE_SWARM/.test(id)){parts=makeRig(body,"dog",id,.85);kind=parts?"rig":"dog";if(!parts)parts=dog(body)}
   else if(u.isBuilding){kind="building";parts=structure(body,id,c)}
   else if(/VAN|PANDA|CART|QUAD|EXCAVATOR|DRUM_LOG/.test(id)){kind="car";parts=car(body,id,c)}
   else if(u.isFlying){kind="drone";parts=drone(body,variation)}
-  else{parts=person(body,id,variation,/GIANT|GOLEM|PEKKA|BOSS/.test(id)?1.12:/SKELETON|GOBLIN|SPIRIT_|MAKI_IMP/.test(id)?.68:.91)}
+  else{const heavy=/GIANT|GOLEM|PEKKA|BOSS/.test(id),small=/SKELETON|GOBLIN|SPIRIT_|MAKI_IMP/.test(id);const key=id.includes("ROMA")?"foreman":id.includes("LESHA")?"technician":/KNIGHT|SOLDIER|ARCHER|VALKYRIE/.test(id)?"soldier":hash(id)%2===0?"technician":"foreman";parts=makeRig(body,key,id,heavy?1.90:small?1.02:1.55);if(parts)kind="rig";else parts=person(body,id,variation,heavy?1.12:small?.68:.91)}
   let scale=u.isBoss?1.12:1;
   body.scale.setScalar(scale);
   const palette={GOLD:0xffcc63,STORM:0x60e6ff,VOID:0xd08bff};const aura=ring(palette[u.premiumSkin]||c);aura.scale.setScalar(.52);aura.material.opacity=u.premiumSkin?.76:.28;
@@ -201,7 +260,8 @@ function sync(dt){
     const fly=u.isFlying?.78+Math.sin(prev*.004+u.uid)*.06:0;
     n.r.position.set(n.x,fly+jump,n.z);n.r.rotation.y=n.angle;
     n.aura.position.set(n.x,.085,n.z);n.aura.material.opacity=u.premiumSkin?.65+.10*Math.sin(prev*.005):.30;
-    if(n.kind==="person")animateHuman(n.parts,n.walk,n.move,attack,n.sit,dt);
+    if(n.kind==="rig")animateRig(n.parts,dt,n.move>.18,n.attack>0,u.heroWindup>0&&u.cardId==="ROMA_DEATH_SPLICER",false,frozen,travel/Math.max(.001,dt));
+    else if(n.kind==="person")animateHuman(n.parts,n.walk,n.move,attack,n.sit,dt);
     else if(n.kind==="duo"){animateHuman(n.parts.a,n.walk,n.move,attack,0,dt);animateHuman(n.parts.b,n.walk+Math.PI,n.move,attack*.8,0,dt)}
     else if(n.kind==="dog")animateDog(n.parts,n.walk,n.move,attack);
     else if(n.kind==="rider"){animateDog(n.parts.d,n.walk,n.move,attack);animateHuman(n.parts.human,n.walk,n.move*.2,attack,0,dt,true)}
@@ -210,18 +270,20 @@ function sync(dt){
     else if(n.kind==="building")n.parts.turret.rotation.x=-attack*.22;
     if(n.welder){n.welder.visible=n.sit>.3;if(n.sit>.7&&Math.random()<dt*9)burst(n.x+Math.sin(n.angle)*.45,n.z+Math.cos(n.angle)*.45,0x7feeff,2)}
     if(u.hp<n.lastHp)burst(n.x,n.z,0xffc28c,2);n.lastHp=u.hp;n.hp=mix(n.hp,u.hp,k);n.last=u;n.dead=0;
-    health(n.x,n.z,fly+jump+(n.kind==="dog"?.95:n.kind==="drone"?.45:n.kind==="car"?1.43:1.80),n.hp,u.maxHp,u.team==="PLAYER"?"#49b5fa":"#f45c62");
+    health(n.x,n.z,fly+jump+(n.kind==="rig"?n.parts.height+.20:n.kind==="dog"?.95:n.kind==="drone"?.45:n.kind==="car"?1.43:1.80),n.hp,u.maxHp,u.team==="PLAYER"?"#49b5fa":"#f45c62");
   }
   for(const [id,n] of units)if(!active.has(id)){
     if(n.dead===0)burst(n.x,n.z,n.last.cardId==="LESHA_PINK_PHANTOM"?0x78b66b:0xbfc4b7,8);
-    n.dead+=dt;n.body.rotation.z=Math.min(1,n.dead/.35)*1.15;n.body.position.y=-Math.min(.4,n.dead);n.aura.visible=false;
-    if(n.dead>.42){scene.remove(n.r);removeRing(n.aura);units.delete(id)}
+    n.dead+=dt;n.aura.visible=false;
+    if(n.kind==="rig"&&n.parts.clips.has("die"))animateRig(n.parts,dt,false,false,false,true,false,0);
+    else {n.body.rotation.z=Math.min(1,n.dead/.35)*1.15;n.body.position.y=-Math.min(.4,n.dead)}
+    if(n.dead>(n.kind==="rig"&&n.parts.clips.has("die")?.85:.42)){if(n.kind==="rig"){n.parts.mixer.stopAllAction();n.parts.mixer.uncacheRoot(n.parts.model)}scene.remove(n.r);removeRing(n.aura);units.delete(id)}
   }
   const zs=new Set();for(const z of state.spellZones||[]){zs.add(z.id);let m=zones.get(z.id);if(!m){m=ring(/POISON/.test(z.cardId)?0x72e66f:/FREEZE/.test(z.cardId)?0x80e7ff:0xb6a1ff);zones.set(z.id,m)}m.position.set(z.x,.10,z.y);m.scale.setScalar(z.radius||.7);m.material.opacity=.6}
   for(const [id,m] of zones)if(!zs.has(id)){removeRing(m);zones.delete(id)}
   syncEffects(dt)
 }
-function report(){return{renderer:"Three.js 3D",loadedAtlases:["three-r159","original-articulated-models"],failedAssets:[],animationsRegistered:0,missingEntities:[],partialEntities:[],runtimeMissingObserved:[],fps,premiumCardArt:0,environmentRedrawn:true,effectsRedrawn:true}}
+function report(){return{renderer:"Three.js 3D",loadedAtlases:["three-r159","original-articulated-models",...Array.from(window.FiberModels?.keys()||[]).map(k=>"CC0:"+k)],failedAssets:[],animationsRegistered:0,missingEntities:[],partialEntities:[],runtimeMissingObserved:[],fps,premiumCardArt:0,environmentRedrawn:true,effectsRedrawn:true}}
 function stop(){if(!alive)return;alive=false;cancelAnimationFrame(frameId);observer?.disconnect();renderer.dispose();root.replaceChildren()}
 function fail(e){console.error("FiberClash 3D fallback",e);const saved=state;stop();fallback(saved)}
 renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();fail(Error("WebGL context lost"))});
