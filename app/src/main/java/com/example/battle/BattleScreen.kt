@@ -143,7 +143,8 @@ private data class PhaserAssetReport(
     val completeRedrawLoaded: Int = 0,
     val completeRedrawMissing: List<String> = emptyList(),
     val environmentRedrawn: Boolean = false,
-    val effectsRedrawn: Boolean = false
+    val effectsRedrawn: Boolean = false,
+    val renderer: String = "Phaser 3"
 )
 
 @Composable
@@ -489,7 +490,7 @@ fun BattleScreen(
                     )
                     CartoonText(
                         text = if (phaserReady) {
-                            "Phaser3 • ${assetReport.loadedAtlases.size}"
+                            "${if (assetReport.renderer.contains("Three")) "3D" else "2D"} • ${assetReport.loadedAtlases.size}"
                         } else {
                             "Loading..."
                         },
@@ -651,6 +652,13 @@ fun BattleScreen(
                 lang = lang,
                 report = assetReport,
                 runtimeMissingObserved = runtimeObservedMissing,
+                onSwitchRenderer = {
+                    val switchTo2D = assetReport.renderer.contains("Three")
+                    phaserReady = false
+                    showDiagnosticsModal = false
+                    val query = if (switchTo2D) "?renderer=2d" else ""
+                    webViewRef?.loadUrl("https://appassets.androidplatform.net/assets/phaser_arena/index.html$query")
+                },
                 onDismiss = { showDiagnosticsModal = false }
             )
         }
@@ -852,7 +860,8 @@ private fun parsePhaserReport(jsonStr: String): PhaserAssetReport {
             completeRedrawLoaded = obj.optInt("completeRedrawLoaded", 0),
             completeRedrawMissing = arrToList("completeRedrawMissing"),
             environmentRedrawn = obj.optBoolean("environmentRedrawn", false),
-            effectsRedrawn = obj.optBoolean("effectsRedrawn", false)
+            effectsRedrawn = obj.optBoolean("effectsRedrawn", false),
+            renderer = obj.optString("renderer", "Phaser 3")
         )
     }.getOrDefault(PhaserAssetReport())
 }
@@ -1137,6 +1146,7 @@ private fun AssetDiagnosticsModal(
     lang: AppLanguage,
     report: PhaserAssetReport,
     runtimeMissingObserved: Set<String>,
+    onSwitchRenderer: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Box(
@@ -1162,7 +1172,7 @@ private fun AssetDiagnosticsModal(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CartoonText(
-                    text = L10n.t(lang, "Phaser 3 Манифест Ассетов", "Manifesto Asset Phaser 3"),
+                    text = L10n.t(lang, "Графический движок", "Motore grafico"),
                     fontSize = 16.sp,
                     color = GoldBright,
                     strokeWidthPx = 4f
@@ -1172,7 +1182,7 @@ private fun AssetDiagnosticsModal(
                 }
             }
             CartoonText(
-                text = "Loaded Atlases (${report.loadedAtlases.size}): ${report.loadedAtlases.joinToString(", ")}",
+                text = "${report.renderer}: ${report.loadedAtlases.joinToString(", ")}",
                 fontSize = 11.sp,
                 color = GreenBright,
                 maxLines = 3,
@@ -1184,7 +1194,7 @@ private fun AssetDiagnosticsModal(
                 color = BlueBright,
                 strokeWidthPx = 2.5f
             )
-            CartoonText(
+            if (!report.renderer.contains("Three")) CartoonText(
                 text = L10n.t(lang, "Новый арт", "Nuova grafica") + ": ${report.premiumCardArt}/${CardCatalog.allCards.size} • " +
                     L10n.t(lang, "Арена", "Arena") + ": " + (if (report.environmentRedrawn) "OK" else "LEGACY") + " • VFX: " +
                     (if (report.effectsRedrawn) "OK" else "LEGACY"),
@@ -1193,6 +1203,12 @@ private fun AssetDiagnosticsModal(
                 maxLines = 3,
                 strokeWidthPx = 2.5f
             )
+            if (report.renderer.contains("Three")) {
+                CartoonText(text = L10n.t(lang, "Тестовый 3D-режим", "Modalità 3D sperimentale"), fontSize = 11.sp, color = GoldBright)
+            }
+            androidx.compose.material3.OutlinedButton(onClick = onSwitchRenderer, modifier = Modifier.fillMaxWidth()) {
+                Text(if (report.renderer.contains("Three")) L10n.t(lang, "Вернуться к 2D", "Torna al 2D") else L10n.t(lang, "Попробовать 3D", "Prova il 3D"))
+            }
             if (report.completeRedrawMissing.isNotEmpty()) {
                 CartoonText(
                     text = L10n.t(lang, "Дополнительный арт не установлен", "Grafica aggiuntiva non installata") +
