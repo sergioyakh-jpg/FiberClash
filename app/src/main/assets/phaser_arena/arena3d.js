@@ -58,7 +58,7 @@ const deployment=new T.Mesh(new T.PlaneGeometry(18,13.7),new T.MeshBasicMaterial
 const preview=ring(BLUE);preview.visible=false;
 const units=new Map(),towers=new Map(),effects=new Map(),zones=new Map(),bursts=[],seen=new Set();
 let state=null,alive=true,prev=performance.now(),frameId=0,fps=0,fc=0,ft=0,w=0,h=0;
-function resize(){w=Math.max(1,root.clientWidth);h=Math.max(1,root.clientHeight);renderer.setSize(w,h,false);hud.width=Math.round(w*dpr);hud.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);camera.updateProjectionMatrix()}
+function resize(){w=Math.max(1,root.clientWidth);h=Math.max(1,root.clientHeight);renderer.setSize(w,h,true);hud.width=Math.round(w*dpr);hud.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);camera.updateProjectionMatrix()}
 resize();const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(resize):null;if(observer)observer.observe(root);
 const v3=new T.Vector3();
 function project(x,y,z){v3.set(x,y,z).project(camera);return [(v3.x+1)*w/2,(1-v3.y)*h/2]}
@@ -233,7 +233,7 @@ function syncEffects(dt){
   for(const id of seen)if(!live.has(id))seen.delete(id);
   for(let i=bursts.length-1;i>=0;i--){const b=bursts[i];b.age+=dt;if(b.age>b.life){scene.remove(b.m);bursts.splice(i,1);continue}b.vy-=9.8*dt;b.m.position.x+=b.vx*dt;b.m.position.z+=b.vz*dt;b.m.position.y+=b.vy*dt;if(b.m.position.y<.07){b.m.position.y=.07;b.vy=Math.abs(b.vy)*.28;b.vx*=.6;b.vz*=.6}b.m.rotation.x+=dt*6;b.m.rotation.z+=dt*4;b.m.scale.setScalar(.09*(1-b.age/b.life))}
 }
-function health(x,z,y,hp,max,c,label){const [px,py]=project(x,y,z),bw=label?Math.min(53,w*.12):Math.min(29,w*.067);ctx.fillStyle="#14212b";ctx.fillRect(px-bw/2-1,py-1,bw+2,5);ctx.fillStyle=c;ctx.fillRect(px-bw/2,py,bw*clamp(hp/Math.max(1,max),0,1),3);if(label){ctx.textAlign="center";ctx.font="bold 10px sans-serif";ctx.strokeStyle="#17242c";ctx.lineWidth=2.8;ctx.strokeText(label,px,py-4);ctx.fillStyle="#fff";ctx.fillText(label,px,py-4)}}
+function health(x,z,y,hp,max,c,label){const [px,rawY]=project(x,y,z),py=Math.max(label?17:5,rawY),bw=label?Math.min(53,w*.12):Math.min(29,w*.067);ctx.fillStyle="#14212b";ctx.fillRect(px-bw/2-1,py-1,bw+2,5);ctx.fillStyle=c;ctx.fillRect(px-bw/2,py,bw*clamp(hp/Math.max(1,max),0,1),3);if(label){ctx.textAlign="center";ctx.font="bold 10px sans-serif";ctx.strokeStyle="#17242c";ctx.lineWidth=2.8;ctx.strokeText(label,px,py-4);ctx.fillStyle="#fff";ctx.fillText(label,px,py-4)}}
 function sync(dt){
   const active=new Set(), k=1-Math.exp(-dt*20);
   deployment.visible=!!state.previewCardId&&!state.previewDeployAnywhere;
