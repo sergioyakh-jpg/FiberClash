@@ -12,5 +12,7 @@
     }).catch(e=>{console.error("Both renderers failed",e);const root=document.getElementById("arena-root");root.textContent="Renderer unavailable. Restart the battle.";window.AndroidBridge?.onAssetsVerified?.(JSON.stringify({failedAssets:["3D and Phaser initialization"]}))});
   }
   if(new URLSearchParams(location.search).get("renderer")==="2d"){fallback(null);return}
-  try{window.startFiber3D(fallback)}catch(e){console.error("3D initialization failed",e);fallback(null)}
+  Promise.race([window.FiberModelsReady||Promise.resolve(),new Promise(resolve=>setTimeout(resolve,3500))]).then(()=>{
+    try{window.startFiber3D(fallback)}catch(e){console.error("3D initialization failed",e);fallback(null)}
+  });
 })();
