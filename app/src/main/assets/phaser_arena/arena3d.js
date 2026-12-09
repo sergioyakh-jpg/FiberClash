@@ -142,18 +142,19 @@ function makeRig(parent,key,id,height){
         else if(/LASER|OTDR|SNIPER|ARCHER|MUSKETEER|WIZARD/.test(id)){mesh(hand,"box",STEEL,0,-.07,.065,.045,.045,.14,.4)}
       }
     }
-    return {r,model,mixer,clips,action,current:a,name:a?"idle":"",key,height}
+    const attackClip=key==="dog"?"eat":/LASER|OTDR|SNIPER|ARCHER|MUSKETEER|WIZARD|LESHA|ROCKET|GUN|BOMBER|FIRECRACKER/.test(id)?"holding-right-shoot":"attack-melee-right";
+    return {r,model,mixer,clips,action,current:a,name:a?"idle":"",key,height,attackClip}
   }catch(e){console.warn("Rig fallback",key,e);return null}
 }
 function animateRig(r,dt,moving,attack,sitting,dead,frozen,speed){
-  let name=dead?(r.key==="dog"?"idle":"die"):sitting?"sit":attack?(r.key==="dog"?"eat":"holding-right-shoot"):moving?(r.key==="dog"?(speed>2.8?"run":"walk"):(speed>3.1?"sprint":"walk")):"idle";
+  let name=dead?(r.key==="dog"?"idle":"die"):sitting?"sit":attack?r.attackClip:moving?(r.key==="dog"?(speed>2.8?"run":"walk"):(speed>3.1?"sprint":"walk")):"idle";
   if(!r.clips.has(name))name=r.clips.has("idle")?"idle":"static";
   if(name!==r.name){
     const next=r.action(name);
     if(next){
       const previous=r.current;
       next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1);
-      const once=name==="die"||name==="sit"||name==="holding-right-shoot";
+      const once=name==="die"||name==="sit"||name===r.attackClip;
       next.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;next.play();
       if(previous&&previous!==next)previous.crossFadeTo(next,.10,false);
       r.current=next;r.name=name;
@@ -162,7 +163,7 @@ function animateRig(r,dt,moving,attack,sitting,dead,frozen,speed){
   if(r.current){
     r.current.paused=!!frozen;
     if(name==="walk"||name==="sprint"||name==="run")r.current.setEffectiveTimeScale(clamp(speed/2.0,.65,1.6));
-    else if(name==="holding-right-shoot")r.current.setEffectiveTimeScale(Math.max(1,r.current.getClip().duration/.32));
+    else if(name===r.attackClip)r.current.setEffectiveTimeScale(Math.max(1,r.current.getClip().duration/.32));
   }
   r.mixer.update(dt);
 }
@@ -255,12 +256,16 @@ function sync(dt){
     if(moving&&dist>.018)n.angle=rotate(n.angle,Math.atan2(dx,dz),k);
     if(u.attackRecoil>0&&(n.lastRecoil<=0||u.attackRecoil>n.lastRecoil+.035))n.attack=.32;n.lastRecoil=u.attackRecoil||0;n.attack=Math.max(0,n.attack-dt);
     const attack=frozen?0:Math.sin((1-n.attack/.32)*Math.PI)*(n.attack>0?1:0);
-    n.sit=mix(n.sit,u.cardId==="ROMA_DEATH_SPLICER"&&u.heroWindup>0?1:0,1-Math.exp(-dt*11));
+    if(u.cardId==="ROMA_DEATH_SPLICER"&&u.heroWindup>0)n.weldHold=.22;
+    else n.weldHold=Math.max(0,(n.weldHold||0)-dt);
+    const welding=u.cardId==="ROMA_DEATH_SPLICER"&&(u.heroWindup>0||n.weldHold>0);
+    n.sit=mix(n.sit,welding?1:0,1-Math.exp(-dt*11));
+    if(!moving&&n.attack>0&&!frozen){let best=null,dd=Infinity;for(const e of [...(state.units||[]),...(state.towers||[])]){if(e.team===u.team||e.destroyed||e.hp<=0)continue;const d=(e.x-n.x)**2+(e.y-n.z)**2;if(d<dd){best=e;dd=d}}if(best)n.angle=rotate(n.angle,Math.atan2(best.x-n.x,best.y-n.z),k)}
     const jump=u.jumpProgress>=0?Math.sin(clamp(u.jumpProgress,0,1)*Math.PI)*1.0:0;
     const fly=u.isFlying?.78+Math.sin(prev*.004+u.uid)*.06:0;
     n.r.position.set(n.x,fly+jump,n.z);n.r.rotation.y=n.angle;
     n.aura.position.set(n.x,.085,n.z);n.aura.material.opacity=u.premiumSkin?.65+.10*Math.sin(prev*.005):.30;
-    if(n.kind==="rig")animateRig(n.parts,dt,n.move>.18,n.attack>0,u.heroWindup>0&&u.cardId==="ROMA_DEATH_SPLICER",false,frozen,travel/Math.max(.001,dt));
+    if(n.kind==="rig")animateRig(n.parts,dt,n.move>.18,n.attack>0,welding,false,frozen,travel/Math.max(.001,dt));
     else if(n.kind==="person")animateHuman(n.parts,n.walk,n.move,attack,n.sit,dt);
     else if(n.kind==="duo"){animateHuman(n.parts.a,n.walk,n.move,attack,0,dt);animateHuman(n.parts.b,n.walk+Math.PI,n.move,attack*.8,0,dt)}
     else if(n.kind==="dog")animateDog(n.parts,n.walk,n.move,attack);
@@ -283,7 +288,7 @@ function sync(dt){
   for(const [id,m] of zones)if(!zs.has(id)){removeRing(m);zones.delete(id)}
   syncEffects(dt)
 }
-function report(){return{renderer:"Three.js 3D",loadedAtlases:["three-r159","original-articulated-models",...Array.from(window.FiberModels?.keys()||[]).map(k=>"CC0:"+k)],failedAssets:[],animationsRegistered:0,missingEntities:[],partialEntities:[],runtimeMissingObserved:[],fps,premiumCardArt:0,environmentRedrawn:true,effectsRedrawn:true}}
+function report(){return{renderer:"Three.js 3D",loadedAtlases:["three-r159","original-articulated-models",...Array.from(window.FiberModels?.keys()||[]).map(k=>"CC0:"+k)],failedAssets:[],animationsRegistered:Array.from(window.FiberModels?.values()||[]).reduce((n,m)=>n+m.animations.length,0),missingEntities:[],partialEntities:[],runtimeMissingObserved:[],fps,premiumCardArt:0,environmentRedrawn:true,effectsRedrawn:true}}
 function stop(){if(!alive)return;alive=false;cancelAnimationFrame(frameId);observer?.disconnect();renderer.dispose();root.replaceChildren()}
 function fail(e){console.error("FiberClash 3D fallback",e);const saved=state;stop();fallback(saved)}
 renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();fail(Error("WebGL context lost"))});
@@ -293,5 +298,6 @@ function loop(now){if(!alive)return;try{const dt=clamp((now-prev)/1000,.001,.05)
 renderer.render(scene,camera);
 frameId=requestAnimationFrame(loop);
 window.AndroidBridge?.onAssetsVerified?.(JSON.stringify(report()));window.AndroidBridge?.onPhaserReady?.();
+window.FiberModelsReady?.then(()=>{if(alive)window.AndroidBridge?.onAssetsVerified?.(JSON.stringify(report()))});
 return {stop};
 };
