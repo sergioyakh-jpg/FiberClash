@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Fiber Clash Phaser 3 Arena</title>
+  <title>FiberClash 3D Arena</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body, #arena-root {
@@ -15,14 +15,14 @@
       user-select: none;
       -webkit-user-select: none;
     }
-    canvas {
-      display: block;
-    }
+    #arena-root { position: relative; }
+    canvas { display: block; }
   </style>
 </head>
 <body>
   <div id="arena-root"></div>
-  <script src="js/phaser.min.js"></script>
-  <script src="game.js"></script>
+  <script src="js/three-r159.min.js"></script>
+  <script src="arena3d.js"></script>
+  <script src="arena-bootstrap.js"></script>
 </body>
 </html>
