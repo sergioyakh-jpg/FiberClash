@@ -778,6 +778,7 @@
       this.createEnvironmentProps();
 
       this.laserGfx = this.add.graphics().setDepth(900);
+      this.projectileGfx = this.add.graphics().setDepth(945);
       this.impactGfx = this.add.graphics().setDepth(970);
       this.ambientGfx = this.add.graphics().setDepth(2);
       this.zoneGfx = this.add.graphics().setDepth(15);
@@ -915,6 +916,7 @@
       this.syncUnits(state.units || [], sx, sy, unitPx);
       this.syncSpellZones(state.spellZones || [], sx, sy, unitPx);
       this.syncVfx(state.vfx || [], sx, sy, unitPx);
+      this.syncProjectiles(state.projectiles || [], sx, sy, unitPx);
       this.renderDebris(this.renderDeltaMs * .001);
       const pulseTime = ((state.fiberPulsePhase || 0) + Math.min(0.10, Math.max(0, time - this.lastStateTime) * 0.00035)) % 1;
       this.fiberPulses.forEach((p, i) => {
@@ -1162,7 +1164,7 @@
       if (u.heroWindup > 0) return "SPECIAL";
       if (u.attackRecoil > 0) return "ATTACK";
       if (u.hitFlash > 0.11) return "DAMAGE";
-      if (u.jumpProgress >= 0) return "SPECIAL";
+      if (u.jumpProgress >= 0 || u.thinkingState === "JUMPING") return "SPECIAL";
       if (speedSq > 0.0035) return "RUN";
       if (speedSq > 0.00012) return "WALK";
       return "IDLE";
@@ -1880,6 +1882,81 @@
           node.obj?.destroy();
           node.label?.destroy();
           this.vfxNodes.delete(id);
+        }
+      }
+    }
+
+    syncProjectiles(projectiles, sx, sy, unitPx) {
+      if (!this.projectileGfx) return;
+      this.projectileGfx.clear();
+      const nowSec = this.time.now * 0.001;
+      for (const p of projectiles) {
+        const gx = p.x * sx;
+        const gy = p.y * sy;
+        const pz = (p.z || 0) * unitPx * 0.92;
+        const py = gy - pz;
+        const dx = (p.targetX - p.fromX) * sx;
+        const dy = (p.targetY - p.fromY) * sy;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const ux = dx / len;
+        const uy = dy / len;
+        const isPlayer = p.team === "PLAYER";
+        const baseColor = isPlayer ? 0x38bdf8 : 0xf43f5e;
+
+        // Ground shadow scaled inversely with altitude
+        const shadowAlpha = Math.max(0.14, 0.36 - (p.z || 0) * 0.08);
+        const shadowSize = Math.max(4, unitPx * (p.kind === "MORTAR_SHELL" ? 0.38 : 0.22));
+        this.projectileGfx.fillStyle(0x000000, shadowAlpha);
+        this.projectileGfx.fillEllipse(gx, gy + 2, shadowSize, shadowSize * 0.48);
+
+        if (p.kind === "BOMB_SHELL" || p.kind === "MORTAR_SHELL") {
+          const r = unitPx * (p.kind === "MORTAR_SHELL" ? 0.24 : 0.19);
+          this.projectileGfx.fillStyle(0x0f172a, 0.95);
+          this.projectileGfx.fillCircle(gx, py, r);
+          this.projectileGfx.lineStyle(2, p.isCrit ? 0xfacc15 : baseColor, 0.9);
+          this.projectileGfx.strokeCircle(gx, py, r);
+          this.projectileGfx.fillStyle(0xf97316, 0.95);
+          this.projectileGfx.fillCircle(gx - ux * r * 0.6, py - uy * r * 0.6 - 2, r * 0.45);
+        } else if (p.kind === "SAW_DISC") {
+          const r = unitPx * 0.22;
+          const spin = nowSec * 18;
+          this.projectileGfx.fillStyle(0xe2e8f0, 0.9);
+          this.projectileGfx.fillCircle(gx, py, r);
+          this.projectileGfx.lineStyle(2, baseColor, 0.95);
+          this.projectileGfx.lineBetween(
+            gx + Math.cos(spin) * r, py + Math.sin(spin) * r,
+            gx - Math.cos(spin) * r, py - Math.sin(spin) * r
+          );
+          this.projectileGfx.lineBetween(
+            gx + Math.cos(spin + 1.57) * r, py + Math.sin(spin + 1.57) * r,
+            gx - Math.cos(spin + 1.57) * r, py - Math.sin(spin + 1.57) * r
+          );
+        } else if (p.kind === "ICE_SHARD") {
+          const tail = unitPx * 0.34;
+          this.projectileGfx.lineStyle(4, 0x67e8f9, 0.85);
+          this.projectileGfx.lineBetween(gx - ux * tail, py - uy * tail, gx + ux * tail * 0.4, py + uy * tail * 0.4);
+          this.projectileGfx.fillStyle(0xe0f2fe, 1);
+          this.projectileGfx.fillCircle(gx, py, unitPx * 0.12);
+        } else if (p.kind === "ROCKET_FLARE") {
+          const tail = unitPx * 0.42;
+          this.projectileGfx.lineStyle(5, 0xf97316, 0.85);
+          this.projectileGfx.lineBetween(gx - ux * tail, py - uy * tail, gx, py);
+          this.projectileGfx.fillStyle(0xfef08a, 1);
+          this.projectileGfx.fillCircle(gx, py, unitPx * 0.14);
+        } else if (p.kind === "ELECTRIC_ORB") {
+          this.projectileGfx.fillStyle(0x22d3ee, 0.35);
+          this.projectileGfx.fillCircle(gx, py, unitPx * 0.26);
+          this.projectileGfx.fillStyle(0xffffff, 0.95);
+          this.projectileGfx.fillCircle(gx, py, unitPx * 0.12);
+        } else {
+          // TOWER_BOLT or LASER_BOLT
+          const tail = unitPx * (p.kind === "TOWER_BOLT" ? 0.46 : 0.36);
+          this.projectileGfx.lineStyle(5, baseColor, 0.35);
+          this.projectileGfx.lineBetween(gx - ux * tail, py - uy * tail, gx + ux * tail * 0.25, py + uy * tail * 0.25);
+          this.projectileGfx.lineStyle(2.5, 0xffffff, 0.95);
+          this.projectileGfx.lineBetween(gx - ux * tail * 0.7, py - uy * tail * 0.7, gx + ux * tail * 0.25, py + uy * tail * 0.25);
+          this.projectileGfx.fillStyle(baseColor, 1);
+          this.projectileGfx.fillCircle(gx, py, unitPx * 0.09);
         }
       }
     }

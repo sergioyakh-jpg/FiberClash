@@ -946,11 +946,31 @@ private fun serializeBattleStateToPhaserJson(
         obj.put("freeze", u.freezeTimerSec.toDouble())
         obj.put("poison", u.poisonTimerSec.toDouble())
         obj.put("attackRecoil", u.attackRecoilSec.toDouble())
+        obj.put("thinkingState", u.thinkingState.name)
         obj.put("isBoss", u.isBossUnit)
         obj.put("isClone", u.isClone)
         unitsArr.put(obj)
     }
     root.put("units", unitsArr)
+
+    val projArr = JSONArray()
+    state.projectiles.forEach { p ->
+        val obj = JSONObject()
+        obj.put("id", p.id)
+        obj.put("kind", p.kind.name)
+        obj.put("team", p.team.name)
+        obj.put("x", p.x.toDouble())
+        obj.put("y", p.y.toDouble())
+        obj.put("z", p.z.toDouble())
+        obj.put("fromX", p.fromX.toDouble())
+        obj.put("fromY", p.fromY.toDouble())
+        obj.put("targetX", p.targetX.toDouble())
+        obj.put("targetY", p.targetY.toDouble())
+        obj.put("progress", p.progress.toDouble())
+        obj.put("isCrit", p.isCrit)
+        projArr.put(obj)
+    }
+    root.put("projectiles", projArr)
 
     val zonesArr = JSONArray()
     state.spellZones.forEach { z ->

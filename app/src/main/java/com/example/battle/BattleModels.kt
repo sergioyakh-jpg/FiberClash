@@ -13,6 +13,52 @@ enum class Team { PLAYER, BOT }
 
 enum class TowerKind { ROE_LEFT, ROE_RIGHT, ARLO }
 
+/**
+ * UnityRoyale-Public inspired ThinkingPlaceable finite state machine states.
+ */
+enum class ThinkingState {
+    IDLE,
+    SEEKING,
+    ATTACKING,
+    JUMPING,
+    DEAD
+}
+
+/**
+ * UnityRoyale-Public inspired AIBrain finite state machine states.
+ */
+enum class CPUState {
+    WAITING_MANA,
+    ANALYZING_BOARD,
+    DEFENDING_LANE,
+    COUNTER_PUSHING,
+    OFFENSIVE_PUSH
+}
+
+enum class AttackStyle {
+    MELEE,
+    BEAM_LASER,
+    BEAM_ELECTRIC,
+    PROJECTILE_BOLT,
+    PROJECTILE_BOMB,
+    PROJECTILE_FLARE,
+    PROJECTILE_MORTAR,
+    PROJECTILE_ICE,
+    PROJECTILE_SAW,
+    PROJECTILE_ORB
+}
+
+enum class ProjectileKind {
+    TOWER_BOLT,
+    LASER_BOLT,
+    ROCKET_FLARE,
+    BOMB_SHELL,
+    MORTAR_SHELL,
+    ICE_SHARD,
+    SAW_DISC,
+    ELECTRIC_ORB
+}
+
 data class ArenaTower(
     val id: String,
     val team: Team,
@@ -27,6 +73,7 @@ data class ArenaTower(
     val attackCooldownSec: Float = 0f,
     val hitFlashSec: Float = 0f,
     val freezeTimerSec: Float = 0f,
+    val targetUid: Int? = null,
     val customLabel: String? = null,
     val towerStyle: String = "STANDARD"
 ) {
@@ -82,7 +129,39 @@ data class ActiveUnit(
     val periodicSpawnId: CardId? = null,
     val periodicSpawnIntervalSec: Float = 0f,
     val periodicSpawnTimerSec: Float = 0f,
-    val heroWindupSec: Float = -1f
+    val heroWindupSec: Float = -1f,
+    val thinkingState: ThinkingState = ThinkingState.IDLE,
+    val targetUid: Int? = null,
+    val targetTowerId: String? = null,
+    val collisionRadius: Float = 0.55f,
+    val freezeOnHitSec: Float = 0f
+)
+
+data class BattleProjectile(
+    val id: Int,
+    val kind: ProjectileKind,
+    val team: Team,
+    val sourceUnitUid: Int? = null,
+    val sourceCardId: CardId? = null,
+    val fromX: Float,
+    val fromY: Float,
+    val x: Float,
+    val y: Float,
+    val z: Float = 0.6f,
+    val targetX: Float,
+    val targetY: Float,
+    val targetUid: Int? = null,
+    val targetTowerId: String? = null,
+    val speedUnitsPerSec: Float = 11.5f,
+    val arcHeight: Float = 0.7f,
+    val progress: Float = 0f,
+    val damage: Int,
+    val splashRadius: Float = 0f,
+    val canHitAir: Boolean = true,
+    val stunDurationSec: Float = 0f,
+    val freezeDurationSec: Float = 0f,
+    val isCrit: Boolean = false,
+    val groundOnlySplash: Boolean = false
 )
 
 data class ActiveSpellZone(
@@ -247,9 +326,11 @@ data class BattleState(
     val pendingChaosChoice: ChaosModifierOffer? = null,
     val towers: List<ArenaTower> = emptyList(),
     val units: List<ActiveUnit> = emptyList(),
+    val projectiles: List<BattleProjectile> = emptyList(),
     val spellZones: List<ActiveSpellZone> = emptyList(),
     val vfxList: List<BattleVfx> = emptyList(),
     val bloodDecals: List<BloodDecal> = emptyList(),
+    val botCpuState: CPUState = CPUState.WAITING_MANA,
     val screenShakeIntensity: Float = 0f,
     val fiberPulsePhase: Float = 0f,
     val sushiRestoresUsed: Int = 0,
