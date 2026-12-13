@@ -28,7 +28,7 @@ namespace FiberClash.Native
         }
         Catalog catalog;Progress progress;ArenaView arena;Battle battle;
         Canvas canvas;RectTransform safe,page,board,healthLayer;Font font;
-        AudioSource sfx,music; AudioClip introTrack,battleTrack; Sprite rounded;AudioClip ping,hit,victory,theme,laserSound,spawnSound,deathSound,weldSound,portalSound;
+        AudioSource sfx,music; AudioClip introTrack,battleTrack; readonly System.Collections.Generic.List<AudioClip> playlist=new System.Collections.Generic.List<AudioClip>(); int lastTrack=-1; bool combatMusic; float menuVolume,battleVolume,soundVolume; Sprite rounded;AudioClip ping,hit,victory,theme,laserSound,spawnSound,deathSound,weldSound,portalSound;
         Text clock,energy,crowns,tip,emoteText;
         RectTransform energyFill;
         readonly Text[] cardNames=new Text[4],cardCosts=new Text[4];
@@ -84,8 +84,34 @@ namespace FiberClash.Native
         }
         void Track(bool combat)
         {
-            if(music==null)return;var clip=(combat?battleTrack:introTrack)??theme;
-            if(music.clip==clip&&music.isPlaying)return;music.clip=clip;music.loop=true;music.Play();
+            if(music==null)return;
+            bool changed=combatMusic!=combat;combatMusic=combat;
+            ApplyVolume();
+            if(combat){if(changed||!music.isPlaying)NextBattleTrack();return;}
+            var clip=introTrack??theme;
+            if(music.clip==clip&&music.isPlaying)return;
+            music.clip=clip;music.loop=true;music.Play();
+        }
+        void NextBattleTrack()
+        {
+            if(playlist.Count==0){music.clip=theme;music.loop=true;music.Play();return;}
+            int next=playlist.Count==1?0:lastTrack<0?UnityEngine.Random.Range(0,playlist.Count):(lastTrack+UnityEngine.Random.Range(1,playlist.Count))%playlist.Count;
+            lastTrack=next;music.clip=playlist[next];music.loop=false;music.Play();
+        }
+        void ApplyVolume(){if(music!=null)music.volume=combatMusic?battleVolume:menuVolume;if(sfx!=null)sfx.volume=soundVolume;}
+        void VolumeSlider(Transform parent,string title,float value,float bottom,System.Action<float> change)
+        {
+            var holder=Panel(parent,"Volume "+title,panel,.10f,bottom,.90f,bottom+.095f);
+            var label=Label(holder,title+"  "+Mathf.RoundToInt(value*100)+"%",30,white);Place(label.rectTransform,.04f,.52f,.96f,1);
+            var root=CreateRect(holder,"Slider");Place(root,.07f,.13f,.93f,.46f);
+            var slider=root.gameObject.AddComponent<Slider>();slider.minValue=0;slider.maxValue=1;
+            var track=Panel(root,"Track",new Color(.025f,.045f,.085f),0,.30f,1,.70f);track.GetComponent<Image>().raycastTarget=false;
+            var fillArea=CreateRect(root,"Fill area");Place(fillArea,0,.30f,1,.70f,12,0,12,0);
+            var fill=Panel(fillArea,"Fill",blue);fill.GetComponent<Image>().raycastTarget=false;slider.fillRect=fill;
+            var handles=CreateRect(root,"Handles");Place(handles,0,0,1,1,14,0,14,0);
+            var handle=Panel(handles,"Handle",white);handle.anchorMin=handle.anchorMax=new Vector2(0,.5f);handle.sizeDelta=new Vector2(28,36);handle.anchoredPosition=Vector2.zero;
+            slider.handleRect=handle;slider.targetGraphic=handle.GetComponent<Image>();slider.value=value;
+            slider.onValueChanged.AddListener(v=>{label.text=title+"  "+Mathf.RoundToInt(v*100)+"%";change(v);ApplyVolume();PlayerPrefs.Save();});
         }
         RectTransform CreateRect(Transform p,string name)
         {var o=new GameObject(name,typeof(RectTransform));var r=o.GetComponent<RectTransform>();r.SetParent(p,false);return r;}
@@ -131,12 +157,15 @@ namespace FiberClash.Native
         void ShowSettings()
         {
             StopBattle();SetPage("Settings",navy);Header(T("НАСТРОЙКИ","IMPOSTAZIONI"));
-            Button(page,T("Язык: русский","Lingua: italiano"),panel,()=>{progress.Data.italian=!progress.Data.italian;progress.Save();ShowSettings();},.10f,.70f,.90f,.81f);
-            Button(page,T("Музыка: ","Musica: ")+(progress.Data.music?"ON":"OFF"),panel,()=>{progress.Data.music=!progress.Data.music;progress.Save();music.mute=!progress.Data.music;ShowSettings();},.10f,.59f,.90f,.69f);
-            Button(page,T("Звуки: ","Suoni: ")+(progress.Data.sound?"ON":"OFF"),panel,()=>{progress.Data.sound=!progress.Data.sound;progress.Save();ShowSettings();},.10f,.48f,.90f,.58f);
-            Button(page,T("Графика: высокая","Grafica: alta"),panel,()=>{QualitySettings.shadowDistance=48;Application.targetFrameRate=60;},.10f,.37f,.90f,.47f);
-            Button(page,T("Графика: экономная","Grafica: risparmio"),panel,()=>{QualitySettings.shadowDistance=16;Application.targetFrameRate=30;},.10f,.26f,.90f,.36f);
-            var stats=Label(page,T("Победы: ","Vittorie: ")+progress.Data.wins+"   "+T("Поражения: ","Sconfitte: ")+progress.Data.losses,30,white);Place(stats.rectTransform,0,.10f,1,.23f);
+            Button(page,T("Язык: русский","Lingua: italiano"),panel,()=>{progress.Data.italian=!progress.Data.italian;progress.Save();ShowSettings();},.10f,.77f,.90f,.855f);
+            Button(page,T("Музыка: ","Musica: ")+(progress.Data.music?"ON":"OFF"),panel,()=>{progress.Data.music=!progress.Data.music;progress.Save();music.mute=!progress.Data.music;ShowSettings();},.10f,.68f,.49f,.765f,28);
+            Button(page,T("Звуки: ","Suoni: ")+(progress.Data.sound?"ON":"OFF"),panel,()=>{progress.Data.sound=!progress.Data.sound;progress.Save();ShowSettings();},.51f,.68f,.90f,.765f,28);
+            VolumeSlider(page,T("Музыка меню","Musica menu"),menuVolume,.57f,v=>{menuVolume=v;PlayerPrefs.SetFloat("FC.MenuVolume",v);});
+            VolumeSlider(page,T("Музыка боя","Musica battaglia"),battleVolume,.46f,v=>{battleVolume=v;PlayerPrefs.SetFloat("FC.BattleVolume",v);});
+            VolumeSlider(page,T("Звуковые эффекты","Effetti sonori"),soundVolume,.35f,v=>{soundVolume=v;PlayerPrefs.SetFloat("FC.SoundVolume",v);});
+            Button(page,T("Графика: высокая","Grafica: alta"),panel,()=>{QualitySettings.shadowDistance=48;Application.targetFrameRate=60;},.10f,.245f,.90f,.335f);
+            Button(page,T("Графика: экономная","Grafica: risparmio"),panel,()=>{QualitySettings.shadowDistance=16;Application.targetFrameRate=30;},.10f,.15f,.90f,.24f);
+            var stats=Label(page,T("Победы: ","Vittorie: ")+progress.Data.wins+"   "+T("Поражения: ","Sconfitte: ")+progress.Data.losses,30,white);Place(stats.rectTransform,0,.04f,1,.14f);
         }
         RectTransform Scroll(Transform p,float bottom,float top,int rows,float rowHeight)
         {
@@ -323,7 +352,7 @@ namespace FiberClash.Native
         }
         void Update()
         {
-            SafeArea();if(battle==null)return;
+            SafeArea();if(combatMusic&&music!=null&&!music.isPlaying)NextBattleTrack();if(battle==null)return;
             if(emoteTime>0){emoteTime-=Time.unscaledDeltaTime;if(emoteTime<=0&&emoteText!=null)emoteText.text="";}
             if(paused||finished)return;
             float dt=Mathf.Min(.15f,Time.deltaTime);accumulator+=dt;
@@ -360,7 +389,7 @@ namespace FiberClash.Native
                 wave[i*2]=Mathf.Clamp((kick+hat+snare+bass+arp+pad)*edge,-.85f,.85f);
                 wave[i*2+1]=Mathf.Clamp((kick+hat*.8f+snare+bass+arp*.78f+pad)*edge,-.85f,.85f);
             }
-            theme=AudioClip.Create("Fiber Clash - Neon Arena",n,2,rate,false);theme.SetData(wave,0);introTrack=Resources.Load<AudioClip>("FiberClash/Audio/Intro");battleTrack=Resources.Load<AudioClip>("FiberClash/Audio/Battle");music.clip=introTrack??theme;music.loop=true;music.volume=.48f;music.mute=!progress.Data.music;music.Play();
+            theme=AudioClip.Create("Fiber Clash - Neon Arena",n,2,rate,false);theme.SetData(wave,0);introTrack=Resources.Load<AudioClip>("FiberClash/Audio/Intro");battleTrack=Resources.Load<AudioClip>("FiberClash/Audio/Battle");foreach(var clip in Resources.LoadAll<AudioClip>("FiberClash/Audio"))if(clip!=null&&clip!=introTrack&&!string.Equals(clip.name,"intro",System.StringComparison.OrdinalIgnoreCase)&&!playlist.Contains(clip))playlist.Add(clip);if(battleTrack!=null&&!playlist.Contains(battleTrack))playlist.Add(battleTrack);menuVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("FC.MenuVolume",.25f));battleVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("FC.BattleVolume",.12f));soundVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("FC.SoundVolume",.65f));music.clip=introTrack??theme;music.loop=true;ApplyVolume();music.mute=!progress.Data.music;music.Play();
         }
         AudioClip Tone(string name,float length,float f0,float f1,float grit=0)
         {
