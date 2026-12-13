@@ -153,8 +153,9 @@ namespace FiberClash.Native
             var pixels=new Color[w*h];
             for(int y=0;y<h;y++)for(int x=0;x<w;x++){
                 float u=x/(float)(w-1),v=y/(float)(h-1);
-                float halo=Mathf.Exp(-((u-.5f)*(u-.5f)*9+(v-.62f)*(v-.62f)*15));
-                var c=Color.Lerp(new Color(.018f,.028f,.075f),new Color(.13f,.19f,.38f),halo);
+                float halo=Mathf.Exp(-((u-.5f)*(u-.5f)*7+(v-.54f)*(v-.54f)*10));
+                float d=Mathf.Min(Mathf.Abs(Mathf.Repeat(u*7+v*13,.999f)-.5f),Mathf.Abs(Mathf.Repeat(u*7-v*13,.999f)-.5f));
+                var c=Color.Lerp(new Color(.035f,.055f,.16f),new Color(.32f,.14f,.51f),halo);c*=Mathf.Lerp(.70f,1,Mathf.Clamp01(d*35));c.a=1;
                 pixels[y*w+x]=c;
             }
             homeGradient.SetPixels(pixels);homeGradient.Apply();return homeGradient;
@@ -180,125 +181,114 @@ namespace FiberClash.Native
             if(subtitle.Length>0){var sub=Label(face,subtitle,25,new Color(.88f,.93f,1));Place(sub.rectTransform,.05f,.03f,.95f,.34f);}
             btn.onClick.AddListener(()=>{Play(ping);action();});AnimateHomeItem(shell);
         }
+        void ReferenceBackground()
+        {
+            homeBackdrop=CreateRect(canvas.transform,"Full screen diamond background");homeBackdrop.SetAsFirstSibling();Place(homeBackdrop,0,0,1,1);
+            var bg=homeBackdrop.gameObject.AddComponent<RawImage>();bg.texture=HomeGradient();bg.raycastTarget=false;homeAge=0;
+        }
+        void ReferenceWallet()
+        {
+            var top=HomePanel(page,"Resources",new Color(.035f,.075f,.15f),.015f,.935f,.985f,.982f);
+            string[] vals={"♜ "+progress.Data.trophies,"€ "+progress.Data.euros.ToString("N0"),"◆ "+progress.Data.crystals.ToString("N0")};
+            Color[] accents={new Color(.20f,.83f,1),gold,new Color(.42f,1,.48f)};
+            for(int i=0;i<3;i++){var tile=HomePanel(top,"Balance",new Color(.06f,.16f,.29f),i/3f+.007f,.07f,(i+1)/3f-.007f,.93f);var label=Label(tile,vals[i],37,accents[i]);var outline=label.gameObject.AddComponent<Outline>();outline.effectColor=Color.black;outline.effectDistance=new Vector2(2,-2);}
+        }
+        void ReferenceNav(string active)
+        {
+            var nav=HomePanel(page,"Bottom navigation",new Color(.18f,.31f,.43f),0,0,1,.079f);
+            string[] names={T("МАГАЗИН","NEGOZIO"),T("КАРТЫ","CARTE"),T("БОЙ","BATTAGLIA"),T("СОБЫТИЯ","EVENTI"),T("ДРУЗЬЯ","AMICI")};
+            string[] icons={"€","▣","⚔","★","♟"};
+            Action[] actions={ ()=>ShowCollection(true),()=>ShowCollection(false),ShowHome,ShowLocalEvents,ShowFriendly };
+            string[] ids={"Shop","Collection","Home","Events","Friendly"};
+            for(int i=0;i<5;i++){
+                int k=i;bool chosen=active==ids[i];
+                var tile=HomePanel(nav,"Navigation "+ids[i],chosen?new Color(.13f,.52f,.81f):new Color(.18f,.27f,.40f),i*.2f+.002f,.025f,(i+1)*.2f-.002f,.98f);
+                var icon=Label(tile,icons[i],65,chosen?gold:new Color(.65f,.87f,1));Place(icon.rectTransform,0,.33f,1,1);
+                var title=Label(tile,names[i],25,white);Place(title.rectTransform,.02f,0,.98f,.38f);
+                var outline=title.gameObject.AddComponent<Outline>();outline.effectColor=Color.black;outline.effectDistance=new Vector2(1.5f,-1.5f);
+                var im=tile.GetComponent<Image>();im.raycastTarget=true;var btn=tile.gameObject.AddComponent<Button>();btn.targetGraphic=im;btn.onClick.AddListener(()=>{Play(ping);actions[k]();});
+            }
+        }
+        void ReferenceIcon(string icon,string caption,float bottom,Action action,Color color)
+        {
+            var outer=HomePanel(page,"Shortcut "+caption,new Color(.035f,.19f,.36f),.018f,bottom,.172f,bottom+.088f);
+            var inner=HomePanel(outer,"Rim",color,.06f,.08f,.94f,.95f);
+            var symbol=Label(inner,icon,58,gold);Place(symbol.rectTransform,0,.27f,1,1);
+            var text=Label(inner,caption,20,white);Place(text.rectTransform,.01f,0,.99f,.35f);
+            var image=inner.GetComponent<Image>();image.raycastTarget=true;var btn=inner.gameObject.AddComponent<Button>();btn.targetGraphic=image;btn.onClick.AddListener(()=>{Play(ping);action();});
+        }
+        void ShowModes()
+        {
+            StopBattle();SetPage("Modes",Color.clear);ReferenceBackground();ReferenceWallet();
+            var ribbon=HomePanel(page,"Mode heading",new Color(.79f,.19f,.09f),0,.81f,1,.90f);Label(ribbon,T("ИГРОВЫЕ РЕЖИМЫ","MODALITÀ DI GIOCO"),51,white);
+            ModeTile(T("ПУТЬ К СЛАВЕ","VIA DELLA GLORIA"),T("1 × 1 • против ИИ","1 × 1 • contro IA"),"BRUCE","♜",blue,.59f,()=>StartBattle(false));
+            ModeTile(T("КАМПАНИЯ","CAMPAGNA"),T("Миссия ","Missione ")+(progress.Data.mission+1),"ROMA_DEATH_SPLICER","★",purple,.37f,()=>StartBattle(true));
+            ModeTile(T("ДРУЖЕСКИЙ БОЙ","AMICHEVOLE"),T("Два игрока • Wi-Fi","Due giocatori • Wi-Fi"),"PORTAL_DUO","⚔",new Color(.88f,.33f,.08f),.15f,ShowFriendly);
+            ReferenceNav("Home");
+        }
+        void ModeTile(string title,string subtitle,string id,string icon,Color color,float y,Action action)
+        {
+            var shell=HomePanel(page,"Mode ticket",new Color(.05f,.04f,.15f),.025f,y,.975f,y+.195f);
+            var face=HomePanel(shell,"Ticket face",color,.01f,.04f,.99f,.99f);
+            var art=CreateRect(face,"Illustration");Place(art,.32f,.04f,.68f,.96f);var img=art.gameObject.AddComponent<RawImage>();img.texture=catalog.Art(id);img.raycastTarget=false;FitArt(img);
+            var label=Label(face,title,37,white,TextAnchor.MiddleLeft);Place(label.rectTransform,.035f,.53f,.68f,.95f);
+            var shadow=label.gameObject.AddComponent<Outline>();shadow.effectColor=Color.black;shadow.effectDistance=new Vector2(2,-2);
+            var sub=Label(face,subtitle,28,white,TextAnchor.MiddleLeft);Place(sub.rectTransform,.035f,.09f,.67f,.46f);
+            var right=HomePanel(face,"Ticket stub",new Color(1,1,1,.16f),.70f,0,1,1);Label(right,icon,100,gold);
+            var im=face.GetComponent<Image>();im.raycastTarget=true;var btn=face.gameObject.AddComponent<Button>();btn.targetGraphic=im;btn.onClick.AddListener(()=>{Play(ping);action();});
+        }
+        void ShowLocalEvents()
+        {
+            StopBattle();SetPage("Events",Color.clear);ReferenceBackground();ReferenceWallet();
+            var title=HomePanel(page,"Season header",new Color(.75f,.36f,.07f),.035f,.81f,.965f,.91f);Label(title,"FIBER PASS",60,gold);
+            var info=Label(page,T("Награды за победы • офлайн","Premi per vittorie • offline"),30,white);Place(info.rectTransform,0,.75f,1,.81f);
+            int claimed=PlayerPrefs.GetInt("FC.SeasonClaim",0);var content=Scroll(page,.09f,.73f,30,126);
+            for(int i=1;i<=30;i++){
+                int tier=i;var row=Cell(content,i-1,0,1,126,i%2==0?new Color(.34f,.13f,.42f):new Color(.43f,.24f,.13f));
+                var number=Label(row,"★ "+i,36,gold);Place(number.rectTransform,.02f,.06f,.23f,.94f);
+                var reward=Label(row,"+"+(i*100)+" €   +"+(i*2)+" ◆",32,white);Place(reward.rectTransform,.24f,.06f,.66f,.94f);
+                bool ready=progress.Data.wins>=i&&claimed==i-1;
+                string status=claimed>=i?"✓":ready?T("ЗАБРАТЬ","RITIRA"):T("ЗАКРЫТО","BLOCCATO");
+                var btn=Button(row,status,ready?blue:panel,()=>{if(PlayerPrefs.GetInt("FC.SeasonClaim",0)==tier-1&&progress.Data.wins>=tier){progress.Data.euros=Math.Min(100000000,progress.Data.euros+tier*100);progress.Data.crystals=Math.Min(100000000,progress.Data.crystals+tier*2);PlayerPrefs.SetInt("FC.SeasonClaim",tier);progress.Save();ShowLocalEvents();}},.67f,.06f,.99f,.94f,25);btn.interactable=ready;
+            }
+            ReferenceNav("Events");
+        }
         void ShowHome()
         {
-            StopBattle();SetPage("Home",Color.clear);homeAge=0;
-            homeBackdrop=CreateRect(canvas.transform,"Full screen background");homeBackdrop.SetAsFirstSibling();Place(homeBackdrop,0,0,1,1);
-            var bg=homeBackdrop.gameObject.AddComponent<RawImage>();bg.texture=HomeGradient();bg.raycastTarget=false;
-            var top=HomePanel(page,"Resources",new Color(.045f,.09f,.19f),.025f,.935f,.975f,.99f);
-            string[] balances={"♜ "+progress.Data.trophies,"€ "+progress.Data.euros,"◆ "+progress.Data.crystals};
-            for(int i=0;i<3;i++){var tile=HomePanel(top,"Balance",new Color(.10f,.23f,.40f),i/3f+.007f,.08f,(i+1)/3f-.007f,.92f);Label(tile,balances[i],34,i==0?white:i==1?gold:new Color(.65f,1,.56f));}
-            var profile=HomePanel(page,"Profile",new Color(.12f,.09f,.28f),.035f,.84f,.64f,.925f);
-            var pname=Label(profile,progress.Data.playerName,42,white);Place(pname.rectTransform,.035f,.36f,.965f,.98f);
-            var team=Label(profile,"MESA FIBER SOLUTIONS",22,new Color(.48f,.80f,1));Place(team.rectTransform,0,0,1,.40f);
-            HomeButton(T("НАСТРОЙКИ","OPZIONI"),"",purple,.66f,.84f,.965f,.925f,ShowSettings);
-            homeLogo=CreateRect(page,"Logo");Place(homeLogo,.05f,.765f,.95f,.84f);
-            var title=Label(homeLogo,"FIBER CLASH",79,gold);var outline=title.gameObject.AddComponent<Outline>();outline.effectColor=new Color(.03f,.025f,.1f);outline.effectDistance=new Vector2(4,-4);
-            var frame=HomePanel(page,"Hero chamber",new Color(.31f,.20f,.52f),.10f,.37f,.90f,.765f);
-            homeHero=CreateRect(frame,"Hero viewport");Place(homeHero,.025f,.12f,.975f,.97f);homeArt=homeHero.gameObject.AddComponent<RawImage>();homeArt.raycastTarget=false;
+            StopBattle();SetPage("Home",Color.clear);ReferenceBackground();ReferenceWallet();
+            var profile=HomePanel(page,"Player banner",new Color(.22f,.13f,.36f),.012f,.758f,.572f,.917f);
+            var banner=CreateRect(profile,"Player art");Place(banner,.01f,.32f,.99f,.98f);var bannerArt=banner.gameObject.AddComponent<RawImage>();bannerArt.texture=catalog.Art("PORTAL_DUO");bannerArt.raycastTarget=false;FitArt(bannerArt);
+            var pname=Label(profile,progress.Data.playerName,35,white,TextAnchor.MiddleLeft);Place(pname.rectTransform,.035f,.10f,.95f,.33f);
+            var team=Label(profile,"MESA FIBER SOLUTIONS",21,new Color(.57f,.87f,1),TextAnchor.MiddleLeft);Place(team.rectTransform,.035f,0,.95f,.14f);
+            HomeButton("♟","",purple,.585f,.858f,.71f,.917f,ShowFriendly);
+            HomeButton("★","",purple,.72f,.858f,.845f,.917f,ShowLocalEvents);
+            HomeButton("≡","",purple,.855f,.858f,.98f,.917f,ShowSettings);
+            HomeButton("FIBER PASS",progress.Data.wins+" / 30",new Color(.96f,.56f,.07f),.59f,.758f,.98f,.849f,ShowLocalEvents,true);
+            var frame=HomePanel(page,"Hero chamber",new Color(.24f,.12f,.43f),.13f,.31f,.985f,.747f);
+            homeHero=CreateRect(frame,"Hero viewport");Place(homeHero,.025f,.14f,.975f,.98f);homeArt=homeHero.gameObject.AddComponent<RawImage>();homeArt.raycastTarget=false;
             string id=showcaseIds[showcaseIndex%showcaseIds.Length];if(!catalog.ById.ContainsKey(id))id="BRUCE";
             var rt=arena.OpenShowcase(id);homeArt.texture=rt!=null?(Texture)rt:catalog.Art(id);FitArt(homeArt);
-            var caption=Label(frame,catalog.ById[id].Title(progress.Data.italian),37,white);Place(caption.rectTransform,.04f,0,.96f,.12f);
-            Button(page,"‹",purple,()=>{showcaseIndex=(showcaseIndex+showcaseIds.Length-1)%showcaseIds.Length;ShowHome();},.015f,.51f,.115f,.59f,48);
-            Button(page,"›",purple,()=>{showcaseIndex=(showcaseIndex+1)%showcaseIds.Length;ShowHome();},.885f,.51f,.985f,.59f,48);
-            HomeButton(T("В БОЙ","BATTAGLIA"),T("1 × 1 • AI","1 × 1 • AI"),new Color(1,.66f,.035f),.19f,.245f,.81f,.36f,()=>StartBattle(false),true);
-            HomeButton(T("КАМПАНИЯ","CAMPAGNA"),"Lv "+(progress.Data.mission+1),purple,.035f,.145f,.49f,.235f,()=>StartBattle(true));
-            HomeButton(T("ДРУЖЕСКИЙ БОЙ","AMICHEVOLE"),"LAN • Wi-Fi",blue,.51f,.145f,.965f,.235f,ShowFriendly);
-            HomeButton(T("МАГАЗИН","NEGOZIO"),"",panel,.02f,.045f,.25f,.135f,()=>ShowCollection(true));
-            HomeButton(T("КАРТЫ","CARTE"),"",panel,.265f,.045f,.495f,.135f,()=>ShowCollection(false));
-            HomeButton(T("БОЙ","BATTAGLIA"),"",blue,.51f,.045f,.74f,.135f,()=>StartBattle(false));
-            HomeButton(T("РЕЖИМЫ","MODALITÀ"),"",purple,.755f,.045f,.985f,.135f,ShowFriendly);
-            var secret=Button(page,"FIBER CLASH  •  "+catalog.Data.cards.Length+" "+T("КАРТ","CARTE"),new Color(.07f,.06f,.16f),()=>{if(Time.unscaledTime-secretTapTime>2.5f)secretTaps=0;secretTapTime=Time.unscaledTime;if(++secretTaps>=5){secretTaps=0;ShowSecret();}},.1f,0,.9f,.04f,19);
-        }
-        void ShowFriendly()
-        {
-            StopBattle();SetPage("Friendly",navy);Header(T("ДРУЖЕСКИЙ БОЙ","AMICHEVOLE"));
-            var box=HomePanel(page,"LAN room",panel,.06f,.61f,.94f,.83f);
-            var info=Label(box,T("Два устройства в одной Wi-Fi сети.\nУровень карт: 11 • Без трофеев","Due dispositivi sulla stessa rete Wi-Fi.\nCarte livello 11 • Nessun trofeo"),33,white);Place(info.rectTransform,.04f,.05f,.96f,.95f);
-            Button(page,T("СОЗДАТЬ КОМНАТУ","CREA STANZA"),blue,()=>BeginLan(true),.08f,.50f,.92f,.59f,39);
-            var field=HomePanel(page,"Host IP",new Color(.14f,.22f,.33f),.08f,.39f,.92f,.48f);field.GetComponent<Image>().raycastTarget=true;
-            lanIP=field.gameObject.AddComponent<InputField>();var entered=Label(field,"",36,white);Place(entered.rectTransform,.03f,0,.97f,1);var placeholder=Label(field,"192.168.1.10",36,new Color(.55f,.65f,.77f));Place(placeholder.rectTransform,.03f,0,.97f,1);
-            entered.resizeTextForBestFit=false;lanIP.textComponent=entered;lanIP.placeholder=placeholder;lanIP.characterLimit=15;lanIP.text=PlayerPrefs.GetString("FC.FriendIP","");
-            Button(page,T("ПОДКЛЮЧИТЬСЯ","CONNETTI"),purple,()=>BeginLan(false),.08f,.28f,.92f,.37f,38);
-            lanStatus=Label(page,T("Введите IP устройства друга","Inserisci IP del dispositivo amico"),30,gold);Place(lanStatus.rectTransform,.06f,.14f,.94f,.26f);
-            Button(page,T("НАЗАД","INDIETRO"),panel,ShowHome,.12f,.045f,.88f,.12f);
-        }
-        void CloseLan()
-        {
-            lan?.Dispose();lan=null;lanHello=false;remoteMoves.Clear();
-        }
-        void BeginLan(bool host)
-        {
-            string ip=lanIP!=null?lanIP.text.Trim():"";CloseLan();lan=new FCLan();lanLast=Time.unscaledTime;
-            try{
-                if(host){lan.Listen();lanStatus.text=T("Ожидание друга. IP: ","Attesa amico. IP: ")+FCLan.Address()+": "+FCLan.Port;}
-                else{PlayerPrefs.SetString("FC.FriendIP",ip);PlayerPrefs.Save();lan.Connect(ip);lanStatus.text=T("Подключение…","Connessione…");}
-            }catch(Exception e){lanStatus.text=e.Message;CloseLan();}
-        }
-        string[] ParseDeck(string text)
-        {
-            var ids=text.Split(',');return ids.Length==8&&ids.Distinct().Count()==8&&ids.All(id=>catalog.ById.ContainsKey(id))?ids:null;
-        }
-        void StartFriendly(string[] host,string[] guest,int seed)
-        {
-            startingFriendly=true;localTeam=lan.Host?0:1;
-            try{StartBattle(false,host,guest,seed);}finally{startingFriendly=false;}
-        }
-        void NetworkLost(string error)
-        {
-            bool inMatch=battle!=null&&battle.Friendly;CloseLan();
-            if(inMatch){ShowHome();Toast(T("Соединение прервано: ","Connessione interrotta: ")+error);}
-            else if(lanStatus!=null)lanStatus.text=error;
-        }
-        void PollLan()
-        {
-            if(lan==null)return;lan.Poll();
-            if(lan.Error!=null){if(finished){CloseLan();return;}NetworkLost(lan.Error);return;}
-            if(!lan.Connected){if(!lan.Host&&Time.unscaledTime-lanLast>20)NetworkLost("Connection timeout");return;}
-            if(!lanHello){lanHello=true;lanLast=Time.unscaledTime;if(!lan.Host)lan.Send("HELLO|1|"+string.Join(",",progress.Data.deck));}
-            while(lan!=null&&lan.Take(out var msg)){
-                lanLast=Time.unscaledTime;var p=msg.Split('|');
-                if(p[0]=="HELLO"&&lan.Host&&battle==null&&p.Length==3&&p[1]=="1"){
-                    var guest=ParseDeck(p[2]);var host=progress.Data.deck.ToArray();if(guest==null){NetworkLost("Invalid deck");return;}
-                    int seed=Environment.TickCount;lan.Send("START|"+seed+"|"+string.Join(",",host)+"|"+string.Join(",",guest));StartFriendly(host,guest,seed);
-                }else if(p[0]=="START"&&!lan.Host&&battle==null&&p.Length==4&&int.TryParse(p[1],out int seed)){
-                    var host=ParseDeck(p[2]);var guest=ParseDeck(p[3]);if(host==null||guest==null){NetworkLost("Invalid deck");return;}StartFriendly(host,guest,seed);
-                }else if(battle!=null&&battle.Friendly&&!finished){
-                    if(p[0]=="MOVE"&&lan.Host&&p.Length==4){if(remoteMoves.Count<32)remoteMoves.Enqueue(msg);}
-                    else if(p[0]=="PLAY"&&!lan.Host&&p.Length==5&&int.TryParse(p[1],out int team)&&team>=0&&team<=1&&int.TryParse(p[2],out int slot)&&int.TryParse(p[3],out int x)&&int.TryParse(p[4],out int y))battle.Deploy(team,slot,new Vector2(x/100f,y/100f));
-                    else if(p[0]=="TICK"&&!lan.Host){battle.Step(.05f);if(Mathf.FloorToInt(battle.Elapsed*20)%40==0)lan.Send("PING");}
-                }
-            }
-            if(lan!=null&&Time.unscaledTime-lanLast>20&&!finished&&(!lan.Host||battle!=null))NetworkLost("Connection timeout");
-        }
-        bool LanDeploy(int team,int slot,int x,int y)
-        {
-            if(!battle.Deploy(team,slot,new Vector2(x/100f,y/100f)))return false;
-            lan.Send("PLAY|"+team+"|"+slot+"|"+x+"|"+y);return true;
-        }
-        void ShowSecret()
-        {
-            StopBattle();SetPage("Local test tools",navy);Header(T("СЕКРЕТНОЕ МЕНЮ","MENU SEGRETO"));
-            Button(page,"+10 000 €",blue,()=>{progress.Data.euros=Math.Min(100000000,progress.Data.euros+10000);progress.Save();ShowSecret();},.04f,.78f,.49f,.86f);
-            Button(page,"+1 000 ◆",purple,()=>{progress.Data.crystals=Math.Min(100000000,progress.Data.crystals+1000);progress.Save();ShowSecret();},.51f,.78f,.96f,.86f);
-            Button(page,T("ОТКРЫТЬ ВСЕ","SBLOCCA TUTTE"),blue,()=>{foreach(var c in catalog.Data.cards)progress.Get(c.id).unlocked=true;progress.Save();ShowSecret();},.04f,.69f,.49f,.77f,30);
-            Button(page,T("ВСЕ УРОВЕНЬ 14","TUTTE LIV. 14"),purple,()=>{foreach(var c in catalog.Data.cards){var o=progress.Get(c.id);o.unlocked=true;o.level=14;}progress.Save();ShowSecret();},.51f,.69f,.96f,.77f,30);
-            var all=catalog.Data.cards;int pages=Mathf.Max(1,(all.Length+7)/8);secretPage=Mathf.Clamp(secretPage,0,pages-1);
-            int i=0;foreach(var c in all.Skip(secretPage*8).Take(8)){
-                var id=c.id;var owned=progress.Get(id);float top=.67f-i*.068f;var row=HomePanel(page,id,panel,.03f,top-.062f,.97f,top);
-                var txt=Label(row,c.shortName+" • "+(owned.unlocked?"Lv "+owned.level:"LOCK"),27,white);Place(txt.rectTransform,.02f,0,.56f,1);
-                Button(row,T("ОТКРЫТЬ","SBLOCCA"),blue,()=>{owned.unlocked=true;progress.Save();ShowSecret();},.56f,.03f,.80f,.97f,20);
-                Button(row,"Lv +",purple,()=>{owned.unlocked=true;owned.level=Math.Min(14,owned.level+1);progress.Save();ShowSecret();},.81f,.03f,1,.97f,26);i++;
-            }
-            Button(page,"‹",panel,()=>{secretPage--;ShowSecret();},.04f,.035f,.30f,.11f);
-            var pg=Label(page,(secretPage+1)+" / "+pages,30,gold);Place(pg.rectTransform,.30f,.035f,.70f,.11f);
-            Button(page,"›",panel,()=>{secretPage++;ShowSecret();},.70f,.035f,.96f,.11f);
+            var baseplate=HomePanel(frame,"Hero name",new Color(.28f,.15f,.12f),.10f,.018f,.90f,.15f);
+            var caption=Label(baseplate,catalog.ById[id].shortName+" • Lv "+progress.Get(id).level,36,white);Place(caption.rectTransform,.035f,.11f,.965f,.96f);
+            ReferenceIcon("▣",T("КАРТЫ","CARTE"),.646f,()=>ShowCollection(false),blue);
+            ReferenceIcon("€",T("МАГАЗИН","SHOP"),.545f,()=>ShowCollection(true),new Color(.84f,.47f,.08f));
+            ReferenceIcon("★",T("НАГРАДЫ","PREMI"),.444f,ShowLocalEvents,blue);
+            ReferenceIcon("⚔",T("РЕЖИМЫ","MODI"),.343f,ShowModes,purple);
+            Button(page,"‹",purple,()=>{showcaseIndex=(showcaseIndex+showcaseIds.Length-1)%showcaseIds.Length;ShowHome();},.19f,.32f,.29f,.38f,45);
+            Button(page,"›",purple,()=>{showcaseIndex=(showcaseIndex+1)%showcaseIds.Length;ShowHome();},.85f,.32f,.95f,.38f,45);
+            var streak=HomePanel(page,"Win progress",new Color(.18f,.10f,.30f),.29f,.246f,.75f,.302f);
+            for(int j=0;j<4;j++){var tile=HomePanel(streak,"Progress marker",new Color(.39f,.24f,.58f),j*.25f+.015f,.09f,(j+1)*.25f-.015f,.91f);Label(tile,progress.Data.wins%4>j?"✓":j==3?"★":"·",40,gold);}
+            HomeButton(T("КАРТЫ","CARTE"),"",purple,.10f,.126f,.31f,.236f,()=>ShowCollection(false));
+            HomeButton(T("В БОЙ","BATTAGLIA"),"",new Color(1,.70f,.045f),.32f,.126f,.70f,.236f,()=>StartBattle(false),true);
+            HomeButton("★",T("РЕЖИМЫ","MODI"),purple,.71f,.126f,.92f,.236f,ShowModes);
+            Button(page,"FIBER CLASH • "+catalog.Data.cards.Length,new Color(.075f,.06f,.18f),()=>{if(Time.unscaledTime-secretTapTime>2.5f)secretTaps=0;secretTapTime=Time.unscaledTime;if(++secretTaps>=5){secretTaps=0;ShowSecret();}},.12f,.083f,.88f,.12f,19);
+            ReferenceNav("Home");
         }
         void TickHome(float dt)
         {
             if(homeBackdrop==null)return;homeAge+=dt;arena.TickShowcase(dt);
             if(homeLogo!=null)homeLogo.localScale=Vector3.one*(1+.018f*Mathf.Sin(homeAge*2));
-            if(homeArt!=null)homeArt.rectTransform.localScale=Vector3.one*(1.025f+.022f*Mathf.Sin(homeAge*.45f));
+            if(homeArt!=null&&!(homeArt.texture is RenderTexture))homeArt.rectTransform.localScale=Vector3.one*(1.005f+.005f*Mathf.Sin(homeAge*.45f));
             for(int i=0;i<homeItems.Count;i++){float t=Mathf.Clamp01((homeAge-i*.075f)/.38f);float ease=1-Mathf.Pow(1-t,3);homeFades[i].alpha=ease;homeItems[i].localScale=Vector3.one*Mathf.Lerp(.88f,1,ease);}
             for(int i=0;i<homeSparks.Count;i++){float x=Mathf.Repeat(i*.618034f+Mathf.Sin(homeAge*.25f+i)*.04f,1);float y=Mathf.Repeat(i*.173f+homeAge*(.026f+i%4*.009f),1);var p=homeSparks[i];p.anchorMin=p.anchorMax=new Vector2(x,y);p.anchoredPosition=Vector2.zero;p.localScale=Vector3.one*(.65f+.35f*Mathf.Sin(homeAge*2+i));}
         }
@@ -329,7 +319,7 @@ namespace FiberClash.Native
         }
         void ShowCollection(bool shop)
         {
-            StopBattle();SetPage(shop?"Shop":"Collection",navy);Header(shop?T("МАГАЗИН","NEGOZIO"):T("КОЛЛЕКЦИЯ","COLLEZIONE"));
+            StopBattle();SetPage(shop?"Shop":"Collection",Color.clear);ReferenceBackground();Header(shop?T("МАГАЗИН","NEGOZIO"):T("КОЛЛЕКЦИЯ","COLLEZIONE"));
             if(!shop){
                 for(int i=0;i<8;i++){int slot=i;var id=progress.Data.deck[i];int row=i/4,col=i%4;
                     var tile=Panel(page,"Deck slot",i==replaceSlot?blue:panel,col*.25f,.73f-row*.083f,(col+1)*.25f,.81f-row*.083f,5);
@@ -345,18 +335,19 @@ namespace FiberClash.Native
             for(int i=0;i<4;i++){string key=filters[i];Button(page,names[i],filter==key?blue:panel,()=>{filter=key;ShowCollection(shop);},i*.25f,filterY,(i+1)*.25f,filterY+.06f,24);}
             // Pages avoid loading every large portrait at once on mobile.
             var all=catalog.Data.cards.Where(c=>filter=="ALL"||c.type==filter).ToList();
-            int pages=Mathf.Max(1,(all.Count+11)/12);listPage=Mathf.Clamp(listPage,0,pages-1);
-            var content=Scroll(page,.09f,filterY,Mathf.CeilToInt(Mathf.Min(12,all.Count-listPage*12)/3f),285);
+            int pages=Mathf.Max(1,(all.Count+15)/16);listPage=Mathf.Clamp(listPage,0,pages-1);
+            var content=Scroll(page,.15f,filterY,Mathf.CeilToInt(Mathf.Min(16,all.Count-listPage*16)/4f),250);
             int k=0;
-            foreach(var c in all.Skip(listPage*12).Take(12)){
-                string id=c.id;var owned=progress.Get(id);var tile=Cell(content,k/3,k%3,3,285,Rarity(c));
+            foreach(var c in all.Skip(listPage*16).Take(16)){
+                string id=c.id;var owned=progress.Get(id);var tile=Cell(content,k/4,k%4,4,250,Rarity(c));
                 var pic=CreateRect(tile,"Portrait");Place(pic,.025f,.30f,.975f,.98f);var img=pic.gameObject.AddComponent<RawImage>();img.texture=catalog.Art(id);img.raycastTarget=false;FitArt(img);
                 var text=Label(tile,c.shortName+"\n"+(shop?"€ "+catalog.Price(c):owned.unlocked?"Lv "+owned.level+" • "+owned.shards:"LOCKED")+"  ⚡"+c.costDbm,29,white);
                 Place(text.rectTransform,.02f,0,.98f,.32f);var btn=tile.gameObject.AddComponent<Button>();btn.targetGraphic=tile.GetComponent<Image>();btn.onClick.AddListener(()=>ShowDetails(id,shop));k++;
             }
-            Button(page,"‹",panel,()=>{listPage=Mathf.Max(0,listPage-1);ShowCollection(shop);},0,.01f,.25f,.085f,44);
-            var pg=Label(page,(listPage+1)+" / "+pages,30,white);Place(pg.rectTransform,.25f,.01f,.75f,.085f);
-            Button(page,"›",panel,()=>{listPage=Mathf.Min(pages-1,listPage+1);ShowCollection(shop);},.75f,.01f,1,.085f,44);
+            Button(page,"‹",panel,()=>{listPage=Mathf.Max(0,listPage-1);ShowCollection(shop);},0,.082f,.25f,.145f,44);
+            var pg=Label(page,(listPage+1)+" / "+pages,30,white);Place(pg.rectTransform,.25f,.082f,.75f,.145f);
+            Button(page,"›",panel,()=>{listPage=Mathf.Min(pages-1,listPage+1);ShowCollection(shop);},.75f,.082f,1,.145f,44);
+            ReferenceNav(shop?"Shop":"Collection");
         }
         int listPage;
         Color Rarity(CardData c)=>c.rarity=="LEGENDARY"?new Color(.49f,.31f,.10f):c.rarity=="EPIC"?new Color(.34f,.15f,.53f):c.rarity=="RARE"?new Color(.10f,.30f,.53f):panel;
@@ -561,7 +552,7 @@ namespace FiberClash.Native
         }
         void Update()
         {
-            SafeArea();PollLan();if(screen=="Home")TickHome(Time.unscaledDeltaTime);if(combatMusic&&music!=null&&!music.isPlaying)NextBattleTrack();if(battle==null)return;
+            SafeArea();PollLan();if(homeBackdrop!=null)TickHome(Time.unscaledDeltaTime);if(combatMusic&&music!=null&&!music.isPlaying)NextBattleTrack();if(battle==null)return;
             voiceCooldown=Mathf.Max(0,voiceCooldown-Time.unscaledDeltaTime);if(introducing){TickBattleIntro(Time.unscaledDeltaTime);return;}
             if(emoteTime>0){emoteTime-=Time.unscaledDeltaTime;if(emoteTime<=0&&emoteText!=null)emoteText.text="";}
             if(paused||finished)return;
