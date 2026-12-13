@@ -48,6 +48,9 @@ namespace FiberClash.Native
             }
             var customBruce=Resources.Load<GameObject>("FiberClash/Models/bruce_custom");
             if(customBruce!=null){models["dog"]=customBruce;clips["dog"]=Resources.LoadAll<AnimationClip>("FiberClash/Models/bruce_custom");}
+            foreach(string k in new[]{"vadik","roma_death_splicer","lesha_pink_phantom","vadik_crimson_panda","vadik_thunder_rider","portal_duo"}){
+                models[k]=Resources.Load<GameObject>("FiberClash/Models/"+k);clips[k]=Resources.LoadAll<AnimationClip>("FiberClash/Models/"+k);
+            }
             BuildBoard();
             QualitySettings.antiAliasing=4;
         }
@@ -56,6 +59,7 @@ namespace FiberClash.Native
         {
             CloseShowcase();
             string key=id=="BRUCE"?"dog":id.ToLowerInvariant();
+            if(id=="VADIK_THUNDER_RIDER"&&!HasModel(key)&&HasModel("vadik"))key="vadik";
             if(id!="BRUCE"&&!models.ContainsKey(key)){models[key]=Resources.Load<GameObject>("FiberClash/Models/"+key);clips[key]=Resources.LoadAll<AnimationClip>("FiberClash/Models/"+key);}
             if(!models.TryGetValue(key,out var prefab)||prefab==null)return null;
             showcaseRoot=new GameObject("Hero showroom");showcaseRoot.transform.SetParent(Root.transform,false);showcaseRoot.transform.localPosition=new Vector3(0,0,500);
@@ -228,7 +232,7 @@ namespace FiberClash.Native
             public RigMotion(GameObject model,AnimationClip[] source)
             {
                 this.model=model;restPosition=model.transform.localPosition;restRotation=model.transform.localRotation;restScale=model.transform.localScale;clips=new Dictionary<string,AnimationClip>(StringComparer.OrdinalIgnoreCase);
-                foreach(var c in source)if(c!=null&&!clips.ContainsKey(c.name))clips.Add(c.name,c);
+                foreach(var c in source)if(c!=null&&!clips.ContainsKey(c.name)){clips.Add(c.name,c);foreach(var alias in new[]{"idle","walk","run","eat","die","drive","sit","attack-melee-right","holding-right-shoot"})if((c.name.EndsWith("."+alias,StringComparison.OrdinalIgnoreCase)||c.name.EndsWith("_"+alias,StringComparison.OrdinalIgnoreCase)||c.name.EndsWith("/"+alias,StringComparison.OrdinalIgnoreCase))&&!clips.ContainsKey(alias))clips.Add(alias,c);}
                 legacy=model.GetComponentInChildren<Animation>();
                 if(legacy!=null)foreach(var c in clips.Values)if(c.legacy&&legacy.GetClip(c.name)==null)legacy.AddClip(c,c.name);
                 animator=model.GetComponentInChildren<Animator>();
@@ -250,7 +254,7 @@ namespace FiberClash.Native
                     model.transform.localRotation=restRotation*Quaternion.Euler(want=="die"?Mathf.Min(85,proceduralTime*180):run?Mathf.Sin(phase)*5:-lunge*12,0,run?Mathf.Cos(phase)*3:0);
                     model.transform.localScale=restScale;return;
                 }
-                if(!Has(want))want=Has("idle")?"idle":clips.Keys.FirstOrDefault();
+                if(!Has(want)){if(want=="run"&&Has("walk"))want="walk";else if(want.Contains("attack")&&Has("eat"))want="eat";else want=Has("idle")?"idle":clips.Keys.FirstOrDefault();}
                 if(string.IsNullOrEmpty(want))return;
                 bool loop=want=="idle"||want=="walk"||want=="run"||want=="sprint"||want=="static";
                 if(legacy!=null&&legacy.GetClip(want)!=null){
@@ -275,6 +279,8 @@ namespace FiberClash.Native
             }
             public void Dispose(){if(graph.IsValid())graph.Destroy();}
         }
+        bool HasModel(string key)=>models.TryGetValue(key,out var obj)&&obj!=null;
+        string PreferModel(string key,string fallback)=>HasModel(key)?key:fallback;
         GameObject FitModel(Transform parent,string key,float height,Vector3 offset)
         {
             if(!models.TryGetValue(key,out var prefab)||prefab==null)return null;
@@ -339,14 +345,14 @@ namespace FiberClash.Native
                     v.kind="dog";v.rig=Rig(v.body,"dog",.86f,Vector3.zero);if(v.rig==null)DogFallback(v);
                 }else if(id=="VADIK_THUNDER_RIDER"){
                     v.kind="rider";v.dog=Rig(v.body,"dog",1.08f,Vector3.zero);if(v.dog==null)DogFallback(v);
-                    v.rig=Rig(v.body,"technician",1.15f,new Vector3(0,.68f,-.08f));
+                    v.rig=Rig(v.body,PreferModel("vadik","technician"),1.15f,new Vector3(0,.68f,-.08f));
                     if(v.rig==null){var h=new ActorView{body=Pivot(v.body,"rider",new Vector3(0,.72f,0))};h.body.localScale=Vector3.one*.64f;PersonFallback(h, dark);}
                 }else if(id=="PORTAL_DUO"||id=="RICK_MORTY"){
-                    v.kind="duo";v.rig=Rig(v.body,"technician",1.48f,new Vector3(-.34f,0,0));v.second=Rig(v.body,"foreman",1.42f,new Vector3(.36f,0,0));v.dog=Rig(v.body,"dog",.65f,new Vector3(0,0,.50f));if(v.rig==null)PersonFallback(v,c);
+                    v.kind="duo";v.rig=Rig(v.body,PreferModel("vadik","technician"),1.48f,new Vector3(-.34f,0,0));v.second=Rig(v.body,PreferModel("lesha_pink_phantom","foreman"),1.42f,new Vector3(.36f,0,0));v.dog=Rig(v.body,"dog",.65f,new Vector3(0,0,.50f));if(v.rig==null)PersonFallback(v,c);
                     Box(v.body,new Color(.95f,.14f,.63f),.52f,.93f,.3f,.20f,.18f,.40f,0,.8f);
                 }else if(id.Contains("VAN")||id.Contains("PANDA")||id.Contains("CART")||id.Contains("QUAD")||id.Contains("EXCAVATOR")){
                     v.kind="vehicle";var p=v.body;Color paint=id.Contains("PANDA")?red:id.Contains("EXCAVATOR")?gold:c;
-                    var car=FitModel(p,id.Contains("PANDA")?"hatchback":id.Contains("EXCAVATOR")?"excavator":"van",id.Contains("EXCAVATOR")?1.50f:1.28f,Vector3.zero);
+                    var car=FitModel(p,id.Contains("PANDA")?PreferModel("vadik_crimson_panda","hatchback"):id.Contains("EXCAVATOR")?"excavator":"van",id.Contains("EXCAVATOR")?1.50f:1.28f,Vector3.zero);
                     if(car!=null){
                         v.wheels=car.GetComponentsInChildren<Transform>().Where(t=>t.name.StartsWith("wheel",StringComparison.OrdinalIgnoreCase)).ToArray();
                         if(id.Contains("EXCAVATOR"))v.turret=car.GetComponentsInChildren<Transform>().FirstOrDefault(t=>t.name=="shovel");
@@ -367,7 +373,7 @@ namespace FiberClash.Native
                     }
                     Sphere(v.body,Color.cyan,0,.04f,.36f,.19f,.18f,.13f,2);
                 }else{
-                    string key=id=="ROMA_DEATH_SPLICER"?"foreman":id.Contains("KNIGHT")||id.Contains("SAMURAI")?"soldier":"technician";
+                    string key=id=="ROMA_DEATH_SPLICER"?PreferModel("roma_death_splicer","foreman"):id=="LESHA_PINK_PHANTOM"?PreferModel("lesha_pink_phantom","technician"):id.Contains("KNIGHT")||id.Contains("SAMURAI")?"soldier":"technician";
                     float h=id.Contains("GIANT")||id.Contains("GOLEM")?1.94f:id.Contains("SKELETON")||id.Contains("GOBLIN")?1.08f:1.55f;
                     v.rig=Rig(v.body,key,h,Vector3.zero);if(v.rig==null)PersonFallback(v,c);
                     if(id=="ROMA_DEATH_SPLICER"){v.welder=Pivot(v.body,"Fusion splicer",new Vector3(0,.16f,.50f));Box(v.welder,steel,0,0,0,.61f,.32f,.46f,.25f);Box(v.welder,Color.cyan,0,.18f,0,.45f,.045f,.28f,0,1.5f);v.welder.gameObject.SetActive(false);}
@@ -418,8 +424,8 @@ namespace FiberClash.Native
                     v.body.localScale=Vector3.Scale(v.baseScale,new Vector3(spawn*(1+impact*.08f),spawn*(1-impact*.10f),spawn*(1+impact*.08f)));
                 }else{v.body.localScale=v.baseScale*(1+strike*.025f-impact*.02f);}
                 if(moving&&v.rig!=null&&a.speed>2.2f&&v.rig.Has("run"))pose="run";
-                v.rig?.Tick(v.kind=="rider"?"drive":v.kind=="dog"?(moving?"run":attack?"eat":"idle"):pose,speed,dt);
-                v.second?.Tick(pose,speed,dt);v.dog?.Tick(moving?"run":attack?"eat":"idle",speed,dt);
+                v.rig?.Tick(v.kind=="rider"?"drive":v.kind=="dog"?(attack?"eat":moving?"run":"idle"):pose,speed,dt);
+                v.second?.Tick(pose,speed,dt);v.dog?.Tick(attack?"eat":moving?"run":"idle",speed,dt);
                 if(v.welder!=null)v.welder.gameObject.SetActive(weld);
                 v.seat=Mathf.Lerp(v.seat,weld?1:0,dt*10);if(v.rig==null&&v.kind=="human")v.body.localPosition+=Vector3.down*v.seat*.37f;
                 v.movePhase+=travelled*9;
@@ -433,14 +439,14 @@ namespace FiberClash.Native
                 }
             }
             foreach(var id in views.Keys.ToArray())if(!live.Contains(id)){
-                var v=views[id];v.deathAge+=dt;v.rig?.Tick("die",1,dt);v.second?.Tick("die",1,dt);
+                var v=views[id];v.deathAge+=dt;v.rig?.Tick("die",1,dt);v.second?.Tick("die",1,dt);v.dog?.Tick("die",1,dt);
                 if(v.rig==null)v.body.localRotation=Quaternion.Euler(0,0,Mathf.Min(90,v.deathAge*150));
                 v.body.localScale=v.baseScale*Mathf.Lerp(1,.05f,Mathf.Clamp01((v.deathAge-.3f)/.5f));if(v.deathAge>.8f){Drop(v);views.Remove(id);}
             }
             var active=new HashSet<FieldEffect>(battle.Effects);
             foreach(var e in battle.Effects){
                 if(!effects.TryGetValue(e,out var o)){
-                    Color color=e.kind=="pinkDeath"?new Color(.32f,.75f,.18f):e.kind=="portal"?new Color(.67f,.15f,1):Team(e.team);
+                    Color color=e.kind=="combo"?new Color(1,.72f,.12f):e.kind=="pinkDeath"?new Color(.32f,.75f,.18f):e.kind=="portal"?new Color(.67f,.15f,1):Team(e.team);
                     if(e.kind=="laser"||e.kind=="weld"){
                         o=new GameObject("Energy beam");o.transform.SetParent(fx);var line=o.AddComponent<LineRenderer>();line.positionCount=2;line.startWidth=.18f;line.endWidth=.055f;line.sharedMaterial=Mat(color,0,2);line.numCapVertices=2;
                         line.SetPosition(0,World(e.source!=null?e.source.pos:e.point,.9f));line.SetPosition(1,World(e.target!=null?e.target.pos:e.point,.6f));
@@ -451,8 +457,8 @@ namespace FiberClash.Native
                         o=new GameObject("Area pulse");o.transform.SetParent(fx);var ring=o.AddComponent<LineRenderer>();
                         ring.loop=true;ring.positionCount=48;ring.startWidth=ring.endWidth=.16f;ring.sharedMaterial=Mat(color,0,2);ring.shadowCastingMode=ShadowCastingMode.Off;
                     }
-                    if(e.kind=="death"||e.kind=="impact"||e.kind=="hit"||e.kind=="weld"||e.kind=="spawn"||e.kind=="portal")Burst(e.point,e.kind=="death"?stone:e.kind=="weld"?new Color(1,.65f,.14f):color,e.kind=="death"?18:e.kind=="weld"?14:7);
-                    if(e.kind=="death"||e.kind=="portal"||e.kind=="weld"||e.kind=="impact"){
+                    if(e.kind=="combo"||e.kind=="death"||e.kind=="impact"||e.kind=="hit"||e.kind=="weld"||e.kind=="spawn"||e.kind=="portal")Burst(e.point,e.kind=="death"?stone:e.kind=="weld"?new Color(1,.65f,.14f):color,e.kind=="combo"?22:e.kind=="death"?18:e.kind=="weld"?14:7);
+                    if(e.kind=="combo"||e.kind=="death"||e.kind=="portal"||e.kind=="weld"||e.kind=="impact"){
                         var flash=new GameObject("VFX flash");flash.transform.SetParent(o.transform,false);flash.transform.position=World(e.point,.65f);
                         var lamp=flash.AddComponent<Light>();lamp.type=LightType.Point;lamp.color=color;lamp.range=3.5f;lamp.intensity=2.2f;
                     }
