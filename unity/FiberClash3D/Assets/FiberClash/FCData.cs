@@ -73,10 +73,11 @@ namespace FiberClash.Native
         public readonly Catalog Catalog;
         public SaveData Data {get;private set;}
         readonly Dictionary<string,OwnedCard> owned=new Dictionary<string,OwnedCard>();
-        public Progress(Catalog catalog)
+        readonly bool transient;
+        public Progress(Catalog catalog,bool transient=false)
         {
-            Catalog=catalog;
-            try{Data=JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(Key,""));}catch(Exception){Data=null;}
+            Catalog=catalog;this.transient=transient;
+            if(!transient){try{Data=JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(Key,""));}catch(Exception){Data=null;}}
             if(Data==null||Data.schema!=1)Data=new SaveData();
             if(Data.cards==null)Data.cards=new List<OwnedCard>();
             if(Data.deck==null)Data.deck=new List<string>();
@@ -93,7 +94,7 @@ namespace FiberClash.Native
             Data.euros=Mathf.Clamp(Data.euros,0,100000000);Data.crystals=Mathf.Clamp(Data.crystals,0,100000000);Save();
         }
         public OwnedCard Get(string id)=>owned[id];
-        public void Save(){PlayerPrefs.SetString(Key,JsonUtility.ToJson(Data));PlayerPrefs.Save();}
+        public void Save(){if(transient)return;PlayerPrefs.SetString(Key,JsonUtility.ToJson(Data));PlayerPrefs.Save();}
         public bool Purchase(string id)
         {
             var p=Get(id);int price=Catalog.Price(Catalog.ById[id]);
