@@ -56,20 +56,20 @@ namespace FiberClash.Native
             var c=new GameObject("FiberClash Canvas",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
             c.transform.SetParent(transform,false);canvas=c.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=100;
             var scaler=c.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1080,1920);scaler.matchWidthOrHeight=.5f;
-            safe=Rect(c.transform,"Safe Area");SafeArea();
+            safe=CreateRect(c.transform,"Safe Area");SafeArea();
             if(EventSystem.current==null){var ev=new GameObject("FiberClash Input",typeof(EventSystem),typeof(InputSystemUIInputModule));ev.transform.SetParent(transform,false);ev.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();}
             else if(EventSystem.current.GetComponent<InputSystemUIInputModule>()==null){var m=EventSystem.current.gameObject.AddComponent<InputSystemUIInputModule>();m.AssignDefaultActions();}
         }
         void SafeArea(){if(safe==null)return;Rect a=Screen.safeArea;safe.anchorMin=new Vector2(a.xMin/Mathf.Max(1,Screen.width),a.yMin/Mathf.Max(1,Screen.height));safe.anchorMax=new Vector2(a.xMax/Mathf.Max(1,Screen.width),a.yMax/Mathf.Max(1,Screen.height));safe.offsetMin=safe.offsetMax=Vector2.zero;}
-        RectTransform Rect(Transform p,string name)
+        RectTransform CreateRect(Transform p,string name)
         {var o=new GameObject(name,typeof(RectTransform));var r=o.GetComponent<RectTransform>();r.SetParent(p,false);return r;}
         void Place(RectTransform r,float l,float b,float rr,float t,float pl=0,float pb=0,float pr=0,float pt=0)
         {r.anchorMin=new Vector2(l,b);r.anchorMax=new Vector2(rr,t);r.offsetMin=new Vector2(pl,pb);r.offsetMax=new Vector2(-pr,-pt);}
         RectTransform Panel(Transform p,string name,Color color,float l=0,float b=0,float rr=1,float t=1,float pad=0)
-        {var r=Rect(p,name);Place(r,l,b,rr,t,pad,pad,pad,pad);var img=r.gameObject.AddComponent<Image>();img.color=color;return r;}
+        {var r=CreateRect(p,name);Place(r,l,b,rr,t,pad,pad,pad,pad);var img=r.gameObject.AddComponent<Image>();img.color=color;return r;}
         Text Label(Transform p,string value,int size,Color color,TextAnchor anchor=TextAnchor.MiddleCenter)
         {
-            var r=Rect(p,"Text");Place(r,0,0,1,1);var t=r.gameObject.AddComponent<Text>();t.font=font;t.text=value;t.fontSize=size;t.color=color;t.alignment=anchor;t.fontStyle=FontStyle.Bold;t.supportRichText=false;t.raycastTarget=false;t.resizeTextForBestFit=true;t.resizeTextMinSize=Mathf.Max(12,size/2);t.resizeTextMaxSize=size;return t;
+            var r=CreateRect(p,"Text");Place(r,0,0,1,1);var t=r.gameObject.AddComponent<Text>();t.font=font;t.text=value;t.fontSize=size;t.color=color;t.alignment=anchor;t.fontStyle=FontStyle.Bold;t.supportRichText=false;t.raycastTarget=false;t.resizeTextForBestFit=true;t.resizeTextMinSize=Mathf.Max(12,size/2);t.resizeTextMaxSize=size;return t;
         }
         Button Button(Transform p,string value,Color color,Action action,float l,float b,float rr,float t,int size=35)
         {var r=Panel(p,"Button "+value,color,l,b,rr,t,6);var btn=r.gameObject.AddComponent<Button>();btn.targetGraphic=r.GetComponent<Image>();var colors=btn.colors;colors.highlightedColor=new Color(1.13f,1.13f,1.13f);colors.pressedColor=new Color(.8f,.8f,.8f);btn.colors=colors;Label(r,value,size,white);btn.onClick.AddListener(()=>{Play(ping);action();});return btn;}
@@ -93,7 +93,7 @@ namespace FiberClash.Native
             StopBattle();SetPage("Home",new Color(.025f,.055f,.095f,.94f));
             var title=Label(page,"FIBERCLASH",88,gold);Place(title.rectTransform,.05f,.79f,.95f,.95f);
             var tag=Label(page,"NEXT GENERATION  •  FTTH",30,white);Place(tag.rectTransform,0,.73f,1,.81f);
-            var art=Rect(page,"Legendary art");Place(art,.12f,.42f,.88f,.72f);var im=art.gameObject.AddComponent<RawImage>();im.texture=catalog.Art("PORTAL_DUO");im.raycastTarget=false;
+            var art=CreateRect(page,"Legendary art");Place(art,.12f,.42f,.88f,.72f);var im=art.gameObject.AddComponent<RawImage>();im.texture=catalog.Art("PORTAL_DUO");im.raycastTarget=false;
             var profile=Label(page,progress.Data.playerName+"   ♜ "+progress.Data.trophies+"   € "+progress.Data.euros+"   ◆ "+progress.Data.crystals,35,white);Place(profile.rectTransform,.03f,.35f,.97f,.42f);
             Button(page,T("БОЙ 1×1","BATTAGLIA 1×1"),blue,()=>StartBattle(false),.10f,.25f,.90f,.35f,52);
             Button(page,T("КАМПАНИЯ","CAMPAGNA")+"  "+(progress.Data.mission+1),purple,()=>StartBattle(true),.10f,.16f,.90f,.25f,40);
@@ -115,8 +115,8 @@ namespace FiberClash.Native
         RectTransform Scroll(Transform p,float bottom,float top,int rows,float rowHeight)
         {
             var r=Panel(p,"Scroll",panel,0,bottom,1,top,10);var scroll=r.gameObject.AddComponent<ScrollRect>();
-            var vp=Rect(r,"Viewport");Place(vp,0,0,1,1);vp.gameObject.AddComponent<RectMask2D>();
-            var content=Rect(vp,"Content");content.anchorMin=new Vector2(0,1);content.anchorMax=new Vector2(1,1);content.pivot=new Vector2(.5f,1);content.anchoredPosition=Vector2.zero;content.sizeDelta=new Vector2(0,Mathf.Max(100,rows*rowHeight));
+            var vp=CreateRect(r,"Viewport");Place(vp,0,0,1,1);vp.gameObject.AddComponent<RectMask2D>();
+            var content=CreateRect(vp,"Content");content.anchorMin=new Vector2(0,1);content.anchorMax=new Vector2(1,1);content.pivot=new Vector2(.5f,1);content.anchoredPosition=Vector2.zero;content.sizeDelta=new Vector2(0,Mathf.Max(100,rows*rowHeight));
             scroll.viewport=vp;scroll.content=content;scroll.horizontal=false;scroll.vertical=true;scroll.movementType=ScrollRect.MovementType.Clamped;scroll.scrollSensitivity=55;return content;
         }
         RectTransform Cell(RectTransform p,int row,int col,int columns,float height,Color c)
@@ -136,7 +136,7 @@ namespace FiberClash.Native
                 Button(page,T("ЭМОЦИИ","EMOTE"),panel,ShowEmotes,0,.775f,.50f,.855f,29);
                 Button(page,T("ОБМЕН","SCAMBIO"),panel,()=>{exchangeFrom="";ShowExchange();},.50f,.775f,1,.855f,29);
             }
-            float filterY=shop?.71f:.58f;
+            float filterY=shop ? .71f : .58f;
             string[] filters={"ALL","TROOP","BUILDING","SPELL"};
             string[] names={T("ВСЕ","TUTTE"),T("БОЙЦЫ","TRUPPE"),T("ЗДАНИЯ","EDIFICI"),T("МАГИЯ","MAGIE")};
             for(int i=0;i<4;i++){string key=filters[i];Button(page,names[i],filter==key?blue:panel,()=>{filter=key;ShowCollection(shop);},i*.25f,filterY,(i+1)*.25f,filterY+.06f,24);}
@@ -147,7 +147,7 @@ namespace FiberClash.Native
             int k=0;
             foreach(var c in all.Skip(listPage*12).Take(12)){
                 string id=c.id;var owned=progress.Get(id);var tile=Cell(content,k/3,k%3,3,285,Rarity(c));
-                var pic=Rect(tile,"Portrait");Place(pic,.025f,.30f,.975f,.98f);var img=pic.gameObject.AddComponent<RawImage>();img.texture=catalog.Art(id);img.raycastTarget=false;
+                var pic=CreateRect(tile,"Portrait");Place(pic,.025f,.30f,.975f,.98f);var img=pic.gameObject.AddComponent<RawImage>();img.texture=catalog.Art(id);img.raycastTarget=false;
                 var text=Label(tile,c.shortName+"\n"+(shop?"€ "+catalog.Price(c):owned.unlocked?"Lv "+owned.level+" • "+owned.shards:"LOCKED")+"  ⚡"+c.costDbm,29,white);
                 Place(text.rectTransform,.02f,0,.98f,.32f);var btn=tile.gameObject.AddComponent<Button>();btn.targetGraphic=tile.GetComponent<Image>();btn.onClick.AddListener(()=>ShowDetails(id,shop));k++;
             }
@@ -162,7 +162,7 @@ namespace FiberClash.Native
             var c=catalog.ById[id];var o=progress.Get(id);
             SetPage("Details",navy);Header(c.Title(progress.Data.italian));
             Button(page,"‹ "+T("СПИСОК","LISTA"),panel,()=>ShowCollection(shop),.02f,.79f,.32f,.86f,26);
-            var pic=Rect(page,"Portrait");Place(pic,.12f,.52f,.88f,.79f);var raw=pic.gameObject.AddComponent<RawImage>();raw.texture=catalog.Art(id);
+            var pic=CreateRect(page,"Portrait");Place(pic,.12f,.52f,.88f,.79f);var raw=pic.gameObject.AddComponent<RawImage>();raw.texture=catalog.Art(id);
             var description=Label(page,c.Desc(progress.Data.italian)+"\nHP "+c.Scale(c.baseHp,o.level)+"   DMG "+c.Scale(c.baseDamage,o.level)+"   dBm "+c.costDbm,29,white);
             Place(description.rectTransform,.05f,.39f,.95f,.52f);
             Button(page,T("КУПИТЬ","COMPRA")+"  €"+catalog.Price(c),blue,()=>{if(progress.Purchase(id))ShowDetails(id,shop);else Toast(T("Недостаточно евро","Euro insufficienti"));},.02f,.31f,.50f,.39f,31);
@@ -203,16 +203,15 @@ namespace FiberClash.Native
             Button(top,"Ⅱ",panel,TogglePause,.02f,.15f,.20f,.9f,44);
             Button(top,"☻",purple,ShowBattleEmotes,.80f,.15f,.98f,.9f,42);
             board=Panel(page,"Arena tap target",new Color(0,0,0,0),0,.22f,1,.87f);
-            var pointer=board.gameObject.AddComponent<CardDrag>();pointer.Click=()=>{};
             var triggers=board.gameObject.AddComponent<EventTrigger>();
             var entry=new EventTrigger.Entry{eventID=EventTriggerType.PointerClick};entry.callback.AddListener(d=>DeployAt(((PointerEventData)d).position));triggers.triggers.Add(entry);
             var hover=new EventTrigger.Entry{eventID=EventTriggerType.Drag};hover.callback.AddListener(d=>PreviewAt(((PointerEventData)d).position));triggers.triggers.Add(hover);
-            healthLayer=Rect(page,"World HUD");Place(healthLayer,0,0,1,1);
+            healthLayer=CreateRect(page,"World HUD");Place(healthLayer,0,0,1,1);
             var bottom=Panel(page,"Deck tray",navy,0,0,1,.22f);
             tip=Label(bottom,T("Выбери карту и коснись арены","Scegli una carta e tocca l'arena"),25,white);Place(tip.rectTransform,0,.81f,1,1);
             for(int i=0;i<4;i++){int slot=i;
                 var card=Panel(bottom,"Hand "+i,panel,i*.25f,.18f,(i+1)*.25f,.81f,5);cardFrames[i]=card.GetComponent<Image>();
-                var p=Rect(card,"Art");Place(p,.03f,.23f,.97f,.98f);cardArt[i]=p.gameObject.AddComponent<RawImage>();cardArt[i].raycastTarget=false;
+                var p=CreateRect(card,"Art");Place(p,.03f,.23f,.97f,.98f);cardArt[i]=p.gameObject.AddComponent<RawImage>();cardArt[i].raycastTarget=false;
                 cardNames[i]=Label(card,"",24,white);Place(cardNames[i].rectTransform,.01f,0,.99f,.25f);
                 cardCosts[i]=Label(card,"",36,gold);Place(cardCosts[i].rectTransform,0,.74f,.30f,1);
                 var drag=card.gameObject.AddComponent<CardDrag>();drag.Click=()=>Choose(slot);drag.Begin=pnt=>{Choose(slot);PreviewAt(pnt);};drag.Move=PreviewAt;drag.End=DeployAt;
@@ -260,7 +259,7 @@ namespace FiberClash.Native
             if(healthLayer==null||battle==null)return;var live=new HashSet<int>();
             foreach(var a in battle.Actors){
                 if(a.dead)continue;live.Add(a.uid);if(!bars.TryGetValue(a.uid,out var bar)){
-                    var r=Rect(healthLayer,"HP");r.anchorMin=r.anchorMax=new Vector2(.5f,.5f);r.pivot=new Vector2(.5f,.5f);r.sizeDelta=new Vector2(a.Tower?110:52,a.Tower?26:8);
+                    var r=CreateRect(healthLayer,"HP");r.anchorMin=r.anchorMax=new Vector2(.5f,.5f);r.pivot=new Vector2(.5f,.5f);r.sizeDelta=new Vector2(a.Tower?110:52,a.Tower?26:8);
                     var bg=r.gameObject.AddComponent<Image>();bg.color=navy;bg.raycastTarget=false;
                     var fill=Panel(r,"HP fill",a.team==0?blue:new Color(.96f,.20f,.24f));fill.GetComponent<Image>().raycastTarget=false;
                     var txt=a.Tower?Label(r,a.towerKind,19,white):null;bar=new Bar{root=r,fill=fill,label=txt};bars.Add(a.uid,bar);
@@ -303,7 +302,7 @@ namespace FiberClash.Native
             if(paused||finished)return;
             float dt=Mathf.Min(.15f,Time.deltaTime);accumulator+=dt;
             while(accumulator>=.05f&&battle.Winner==-2){battle.Step(.05f);accumulator-=.05f;}
-            arena.Sync(battle,dt);UpdateHud();Health();
+            UpdateViewport();arena.Sync(battle,dt);UpdateHud();Health();
             foreach(var e in battle.Effects)if(audible.Add(e)&&(e.kind=="hit"||e.kind=="impact"||e.kind=="weld"||e.kind=="laser"))Play(hit,.20f);
             audible.RemoveWhere(e=>!battle.Effects.Contains(e));
             if(battle.Winner!=-2)Result();
