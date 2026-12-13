@@ -69,11 +69,14 @@ namespace FiberClash.Native
         {
             string key=ColorUtility.ToHtmlStringRGBA(c)+":"+metallic+":"+emission;
             if(materials.TryGetValue(key,out var m))return m;
-            var shader=Shader.Find("Universal Render Pipeline/Lit");if(shader==null)shader=Shader.Find("Standard");
-            var template=Resources.Load<Material>("FiberClash/BaseLit");m=template!=null?new Material(template):new Material(shader);m.color=c;if(m.HasProperty("_BaseColor"))m.SetColor("_BaseColor",c);
+            var template=Resources.Load<Material>("FiberClash/BaseLit");
+            var shader=Shader.Find("Universal Render Pipeline/Lit")??Shader.Find("Universal Render Pipeline/Unlit")??Shader.Find("Standard")??Shader.Find("Sprites/Default")??Shader.Find("UI/Default");
+            if(template!=null&&template.shader!=null&&template.shader.isSupported)m=new Material(template);
+            else if(shader!=null)m=new Material(shader);
+            else throw new InvalidOperationException("FiberClash: no usable runtime shader. Run FiberClash/Prepare Android shaders before building.");m.color=c;if(m.HasProperty("_BaseColor"))m.SetColor("_BaseColor",c);
             if(m.HasProperty("_Metallic"))m.SetFloat("_Metallic",metallic);
             if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",Mathf.Lerp(.30f,.72f,metallic));
-            if(emission>0){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",c*emission);}else{m.DisableKeyword("_EMISSION");m.SetColor("_EmissionColor",Color.black);}
+            if(emission>0&&m.HasProperty("_EmissionColor")){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",c*emission);}else{m.DisableKeyword("_EMISSION");if(m.HasProperty("_EmissionColor"))m.SetColor("_EmissionColor",Color.black);}
             materials.Add(key,m);return m;
         }
         GameObject Shape(Transform p,PrimitiveType type,Color c,Vector3 pos,Vector3 size,float metal=0,float emission=0)
