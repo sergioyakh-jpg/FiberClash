@@ -33,12 +33,13 @@ namespace FiberClash.Native
             foreach(var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))l.enabled=false;
             var cam=new GameObject("FC camera");cam.transform.SetParent(Root.transform);Camera=cam.AddComponent<Camera>();
             Camera.orthographic=true;Camera.orthographicSize=13.1f;Camera.nearClipPlane=.1f;Camera.farClipPlane=100;Camera.clearFlags=CameraClearFlags.SolidColor;
-            Camera.backgroundColor=new Color(.055f,.12f,.18f);Camera.transform.position=new Vector3(0,35,-24);Camera.transform.LookAt(new Vector3(0,0,0));
+            Camera.backgroundColor=new Color(.025f,.055f,.095f);Camera.transform.position=new Vector3(0,35,-24);Camera.transform.LookAt(new Vector3(0,0,0));
             Camera.allowHDR=true;Camera.allowMSAA=true;
             cam.AddComponent<AudioListener>();
             foreach(var listener in Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None))if(listener.gameObject!=cam)listener.enabled=false;
             var sun=new GameObject("Arena sunlight");sun.transform.SetParent(Root.transform);var light=sun.AddComponent<Light>();light.type=LightType.Directional;light.color=new Color(1,.93f,.79f);light.intensity=2.1f;light.shadows=LightShadows.Soft;light.shadowStrength=.72f;sun.transform.rotation=Quaternion.Euler(43,-31,0);
-            RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(.56f,.64f,.75f);
+            RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(.48f,.55f,.68f);
+            var fill=new GameObject("Cool arena rim light");fill.transform.SetParent(Root.transform);fill.transform.rotation=Quaternion.Euler(28,145,0);var rim=fill.AddComponent<Light>();rim.type=LightType.Directional;rim.color=new Color(.32f,.65f,1);rim.intensity=.65f;rim.shadows=LightShadows.None;
             units=new GameObject("Fighters").transform;units.SetParent(Root.transform);
             fx=new GameObject("VFX").transform;fx.SetParent(Root.transform);
             foreach(string k in new[]{"technician","foreman","soldier","dog","hatchback","van","excavator","tree","banner","statue","column"}){
@@ -46,6 +47,7 @@ namespace FiberClash.Native
                 clips[k]=Resources.LoadAll<AnimationClip>("FiberClash/Models/"+k);
             }
             BuildBoard();
+            QualitySettings.antiAliasing=4;
         }
         public Color Team(int team)=>team==0?blue:red;
         public static Vector3 World(Vector2 point,float elevation=0)=>new Vector3(point.x-9,elevation,15-point.y);
@@ -68,7 +70,7 @@ namespace FiberClash.Native
             var shader=Shader.Find("Universal Render Pipeline/Lit");if(shader==null)shader=Shader.Find("Standard");
             var template=Resources.Load<Material>("FiberClash/BaseLit");m=template!=null?new Material(template):new Material(shader);m.color=c;if(m.HasProperty("_BaseColor"))m.SetColor("_BaseColor",c);
             if(m.HasProperty("_Metallic"))m.SetFloat("_Metallic",metallic);
-            if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.27f);
+            if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",Mathf.Lerp(.30f,.72f,metallic));
             if(emission>0){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",c*emission);}else{m.DisableKeyword("_EMISSION");m.SetColor("_EmissionColor",Color.black);}
             materials.Add(key,m);return m;
         }
@@ -120,9 +122,48 @@ namespace FiberClash.Native
             foreach(float x in new[]{-7.65f,7.65f})foreach(float z in new[]{-9.5f,9.5f})FitModel(b,"banner",1.70f,new Vector3(x,0,z));
             foreach(float x in new[]{-7.6f,7.6f})foreach(float z in new[]{-3.1f,3.1f})FitModel(b,"column",1.10f,new Vector3(x,0,z));
             foreach(float z in new[]{-13.8f,13.8f})FitModel(b,"statue",1.45f,new Vector3(0,0,z));
+            AddArenaDetails(b);
             // Static batch reduces draw calls for the environment.
             StaticBatchingUtility.Combine(b.gameObject);
             preview=Cylinder(Root.transform,blue,0,.1f,0,1.6f,.012f,1.6f);previewMaterial=new Material(Mat(blue,0,.8f));preview.GetComponent<Renderer>().sharedMaterial=previewMaterial;preview.SetActive(false);
+        }
+        void AddArenaDetails(Transform b)
+        {
+            var rng=new System.Random(135);
+            Color basalt=new Color(.16f,.23f,.30f),trim=new Color(.39f,.48f,.54f),cyan=new Color(.06f,.75f,.95f);
+            // Raised architectural frame and inlaid optical cables.
+            foreach(float side in new[]{-1f,1f}){
+                Box(b,basalt,side*9.38f,-.05f,0,.32f,.72f,30.7f,.45f);
+                Box(b,trim,side*9.39f,.34f,0,.39f,.10f,30.8f,.55f);
+                Box(b,cyan,side*9.18f,.39f,0,.07f,.035f,30.6f,.2f,1.1f);
+                for(int z=-12;z<=12;z+=4){
+                    Box(b,basalt,side*8.15f,.08f,z,.52f,.13f,.72f,.2f);
+                    Box(b,cyan,side*8.15f,.16f,z,.30f,.025f,.07f,0,1.5f);
+                }
+                foreach(float end in new[]{-1f,1f}){
+                    Color team=end<0?blue:red;
+                    Box(b,basalt,side*7.9f,.16f,end*14.75f,1.6f,.3f,.38f,.25f);
+                    Box(b,team,side*7.9f,.34f,end*14.75f,1.35f,.08f,.24f,.2f,1.2f);
+                }
+            }
+            foreach(float lane in new[]{-4.5f,4.5f}){
+                foreach(float side in new[]{-1f,1f}){
+                    foreach(float end in new[]{-1f,1f})
+                        Box(b,trim,lane+side*1.22f,.071f,end*8.25f,.095f,.035f,13.2f,.15f);
+                    for(int i=0;i<5;i++){
+                        float z=-1.24f+i*.62f;
+                        Box(b,cyan,lane+side*1.31f,.735f,z,.11f,.045f,.22f,0,1.2f);
+                    }
+                }
+            }
+            // Small surface details, kept away from deployment lanes.
+            for(int i=0;i<72;i++){
+                float x=(float)rng.NextDouble()*16-8,z=(float)rng.NextDouble()*28-14;
+                if(Mathf.Abs(z)<2||Mathf.Min(Mathf.Abs(x-4.5f),Mathf.Abs(x+4.5f))<1.6f)continue;
+                var c=Color.Lerp(new Color(.19f,.42f,.25f),new Color(.43f,.65f,.34f),(float)rng.NextDouble());
+                var o=Box(b,c,x,.036f,z,.16f+(float)rng.NextDouble()*.23f,.018f,.13f+(float)rng.NextDouble()*.2f);
+                o.transform.localRotation=Quaternion.Euler(0,rng.Next(360),0);
+            }
         }
         public void Preview(Vector2 point,bool valid,float radius)
         {
@@ -238,7 +279,8 @@ namespace FiberClash.Native
                 foreach(float x in new[]{-.77f,.77f})foreach(float z in new[]{-.72f,.72f})Box(p,stone,x,1.3f,z,.18f,1.75f,.18f);
                 Box(p,c,0,2.12f,0,1.86f,.22f,1.77f);Box(p,steel,0,2.3f,0,1.91f,.14f,1.84f);
                 foreach(float x in new[]{-.77f,0,.77f})foreach(float z in new[]{-.74f,.74f})Box(p,stone,x,2.5f,z,.35f,.37f,.33f);
-                Box(p,dark,0,.83f,.77f,.5f,.95f,.05f);Box(p,c,0,1.61f,.80f,.58f,.40f,.07f);
+                foreach(float side in new[]{-1f,1f}){Box(p,steel,side*.80f,.99f,0,.08f,.96f,.86f,.55f);Box(p,c,side*.85f,1.12f,0,.035f,.09f,.64f,.1f,1.25f);}
+                Box(p,gold,0,2.24f,.89f,1.32f,.065f,.045f,.6f);Box(p,dark,0,.83f,.77f,.5f,.95f,.05f);Box(p,c,0,1.61f,.80f,.58f,.40f,.07f);
                 Box(p,new Color(.32f,.9f,1),0,1.61f,.845f,.40f,.09f,.045f,0,1.6f);
                 v.turret=Pivot(p,"turret",new Vector3(0,2.42f,0));Cylinder(v.turret,steel,0,.12f,0,.7f,.15f,.7f,.6f);Box(v.turret,steel,0,.22f,.42f,.27f,.24f,.72f,.6f);
                 if(main){Box(p,c,0,2.80f,0,.93f,.30f,.90f);Box(p,gold,0,3.02f,0,.96f,.12f,.95f);Sphere(p,c,0,3.22f,0,.26f,.37f,.26f,2);}
