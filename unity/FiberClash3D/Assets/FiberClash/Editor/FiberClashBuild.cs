@@ -26,6 +26,7 @@ namespace FiberClash.Native.Editor
         [MenuItem("FiberClash/Validate game data and simulation")]
         public static void Validate()
         {
+            EnsureMaterial();
             var catalog=new Catalog();
             Require(catalog.Data.cards.Length==127,"127 unique cards");
             Require(catalog.ById.Count==127,"Unique IDs");
@@ -61,6 +62,15 @@ namespace FiberClash.Native.Editor
                 else Debug.Log(k+": "+clips+" imported animation clips");
             }
             Debug.Log("FiberClash validation passed: 127 cards, all deployment paths, complete simulated match. Device rendering still requires testing.");
+        }
+        static void EnsureMaterial()
+        {
+            const string path="Assets/Resources/FiberClash/BaseLit.mat";
+            if(AssetDatabase.LoadAssetAtPath<Material>(path)!=null)return;
+            var shader=Shader.Find("Universal Render Pipeline/Lit");
+            if(shader==null)throw new InvalidOperationException("URP Lit shader missing; resolve package import errors first.");
+            var material=new Material(shader);material.EnableKeyword("_EMISSION");material.SetColor("_EmissionColor",Color.white*.02f);
+            AssetDatabase.CreateAsset(material,path);AssetDatabase.SaveAssets();
         }
         static void Require(bool condition,string message){if(!condition)throw new InvalidOperationException("FiberClash validation failed: "+message);}
         [MenuItem("FiberClash/Build Android APK")]
