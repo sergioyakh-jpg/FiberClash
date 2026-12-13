@@ -13,3 +13,5 @@ https://kenney.nl/assets/mini-characters
 https://kenney.nl/assets/mini-arena
 https://kenney.nl/assets/cube-pets
 https://github.com/Hidencod/tge-assets
+
+Additional files: Kenney Car Kit (hatchback-sports, van, tractor-shovel) and Mini Arena (tree, banner, statue, column) converted by Hidencod/tge-assets. CC0 1.0; https://kenney.nl/assets/car-kit.
