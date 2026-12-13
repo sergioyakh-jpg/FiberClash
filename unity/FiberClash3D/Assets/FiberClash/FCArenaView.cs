@@ -55,7 +55,8 @@ namespace FiberClash.Native
         public RenderTexture OpenShowcase(string id)
         {
             CloseShowcase();
-            string key=id=="BRUCE"||id=="VADIK_THUNDER_RIDER"?"dog":id.Contains("PANDA")?"hatchback":id=="ROMA_DEATH_SPLICER"?"foreman":"technician";
+            string key=id=="BRUCE"?"dog":id.ToLowerInvariant();
+            if(id!="BRUCE"&&!models.ContainsKey(key)){models[key]=Resources.Load<GameObject>("FiberClash/Models/"+key);clips[key]=Resources.LoadAll<AnimationClip>("FiberClash/Models/"+key);}
             if(!models.TryGetValue(key,out var prefab)||prefab==null)return null;
             showcaseRoot=new GameObject("Hero showroom");showcaseRoot.transform.SetParent(Root.transform,false);showcaseRoot.transform.localPosition=new Vector3(0,0,500);
             showcaseTurn=Pivot(showcaseRoot.transform,"Turntable",new Vector3(0,.35f,0));
