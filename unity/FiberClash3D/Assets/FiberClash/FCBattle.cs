@@ -41,7 +41,7 @@ namespace FiberClash.Native
         public float Remaining=180,Elapsed;
         public int Winner=-2;
         public bool Overtime,Campaign;
-        float botClock=1.5f;int nextId=1;
+        float botClock=1.5f;int nextId=1;readonly string[] lastPlayed=new string[2];
         public Battle(Catalog catalog,Progress progress,bool campaign,int seed)
         {
             this.catalog=catalog;this.progress=progress;Campaign=campaign;random=new System.Random(seed);
@@ -74,7 +74,7 @@ namespace FiberClash.Native
             string id=Hand[team][slot];var c=catalog.ById[id];var own=team==0?progress.Get(id):null;int level=own!=null?own.level:1+(Campaign?Mathf.Min(5,progress.Data.mission/3):0);
             if(!c.Spell&&Actors.Count(a=>!a.dead&&!a.Tower)>145)return false;
             Energy[team]-=c.costDbm;cycle[team].Enqueue(id);Hand[team][slot]=cycle[team].Dequeue();
-            if(c.Spell)Cast(c,team,point,level);else Spawn(c,team,point,level,own);
+            if(c.Spell)Cast(c,team,point,level);else Spawn(c,team,point,level,own);if(id!="MIRROR_PATCH")lastPlayed[team]=id;
             Effect("spawn",point,team,.8f,.42f);return true;
         }
         void Spawn(CardData c,int team,Vector2 point,int level,OwnedCard own=null,int count=0)
@@ -92,7 +92,7 @@ namespace FiberClash.Native
         {
             string id=c.id;
             if(id=="MIRROR_PATCH"){
-                string previous=cycle[t].Reverse().Skip(1).FirstOrDefault();if(previous!=null&&catalog.ById.TryGetValue(previous,out var last)&&!last.Spell)Spawn(last,t,p,level);else Spawn(catalog.ById["UZK_CREW"],t,p,level);return;
+                string previous=lastPlayed[t];if(previous!=null&&catalog.ById.TryGetValue(previous,out var last)&&!last.Spell)Spawn(last,t,p,level);else Spawn(catalog.ById["UZK_CREW"],t,p,level);return;
             }
             if(id=="CLONE_SPLITTER"){
                 foreach(var a in Actors.Where(a=>!a.dead&&!a.Building&&a.team==t&&Vector2.Distance(a.pos,p)<=Mathf.Max(.8f,c.splashRadius)).ToArray()){
@@ -117,7 +117,7 @@ namespace FiberClash.Native
                 if(id.Contains("RAGE")){if(ally&&!a.Building)a.cooldown=Mathf.Max(0,a.cooldown-.35f);continue;}
                 if(ally)continue;
                 if(id.Contains("EARTHQUAKE")&&a.Flying)continue;
-                Damage(a,c.Scale(c.baseDamage,level)*factor*(a.Tower?.35f:1),c.stunDurationSec);
+                Damage(a,c.Scale(c.baseDamage,level)*factor*(a.Tower ? .35f:1),c.stunDurationSec);
                 if(id.Contains("FREEZE"))a.stun=Mathf.Max(a.stun,Mathf.Max(.35f,c.stunDurationSec));
                 if(!a.Building&&(c.knockbackUnits>0||id.Contains("TORNADO"))){
                     Vector2 d=(a.pos-p).normalized*(id.Contains("TORNADO")?-.45f:c.knockbackUnits);
@@ -151,9 +151,9 @@ namespace FiberClash.Native
             foreach(var b in Actors){
                 if(!Targetable(a,b))continue;
                 float d=Vector2.Distance(a.pos,b.pos);
-                if(a.Building&&d>a.range+(b.Building?.6f:0))continue;
+                if(a.Building&&d>a.range+(b.Building ? .6f:0))continue;
                 if(!b.Tower&&d>Mathf.Max(a.range+1,4.9f)&&!a.Building)continue;
-                float score=d+(b.Tower?.7f:0);
+                float score=d+(b.Tower ? .7f:0);
                 if(score<best){best=score;result=b;}
             }
             return result;
@@ -165,7 +165,7 @@ namespace FiberClash.Native
                 float x=Mathf.Abs(a.pos.x-4.5f)<Mathf.Abs(a.pos.x-13.5f)?4.5f:13.5f;
                 if(a.pos.y>=RiverHigh&&Mathf.Abs(a.pos.x-x)>.24f)return new Vector2(x,RiverHigh+.15f);
                 if(a.pos.y<=RiverLow&&Mathf.Abs(a.pos.x-x)>.24f)return new Vector2(x,RiverLow-.15f);
-                return new Vector2(x,a.team==0?RiverLow-.30f:RiverHigh+.30f);
+                return new Vector2(x,goal.y<15?RiverLow-.30f:RiverHigh+.30f);
             }
             return goal;
         }
@@ -204,7 +204,7 @@ namespace FiberClash.Native
         public void Step(float dt)
         {
             if(Winner!=-2)return;Elapsed+=dt;Remaining-=dt;
-            for(int i=0;i<2;i++)Energy[i]=Mathf.Min(10,Energy[i]+dt*(Overtime||Remaining<60?.72f:.36f));
+            for(int i=0;i<2;i++)Energy[i]=Mathf.Min(10,Energy[i]+dt*(Overtime||Remaining<60 ? .72f:.36f));
             Bot(dt);
             foreach(var a in Actors.ToArray()){
                 if(a.dead)continue;a.previous=a.pos;a.attackPulse=Mathf.Max(0,a.attackPulse-dt);a.hitPulse=Mathf.Max(0,a.hitPulse-dt);
@@ -212,7 +212,7 @@ namespace FiberClash.Native
                 if(!a.Tower&&a.card.periodicSpawnIntervalSec>0){a.spawnClock-=dt;if(a.spawnClock<=0){a.spawnClock=a.card.periodicSpawnIntervalSec;if(catalog.ById.TryGetValue(a.card.periodicSpawnId??"",out var c)){Spawn(c,a.team,a.pos,a.level,null,a.card.id=="PORTAL_DUO"||a.card.id=="RICK_MORTY"?3:1);Effect("portal",a.pos,a.team,1.1f,.65f);}}}
                 if(a.stun>0){a.stun-=dt;continue;}
                 a.cooldown=Mathf.Max(0,a.cooldown-dt);var target=Target(a);if(target==null){a.windup=0;continue;}
-                Vector2 delta=target.pos-a.pos;float reach=a.range+(target.Building?.6f:.15f);
+                Vector2 delta=target.pos-a.pos;float reach=a.range+(target.Building ? .6f:.15f);
                 if(delta.magnitude<=reach){
                     if(delta.sqrMagnitude>.001f)a.heading=delta.normalized;
                     if(a.cooldown<=0){
