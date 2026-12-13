@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Video;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using Object=UnityEngine.Object;
@@ -31,6 +32,7 @@ namespace FiberClash.Native
         RectTransform homeBackdrop,homeLogo,homeHero; RawImage homeArt; Texture2D homeGradient; float homeAge; readonly List<RectTransform> homeItems=new List<RectTransform>(); readonly List<CanvasGroup> homeFades=new List<CanvasGroup>(); readonly List<RectTransform> homeSparks=new List<RectTransform>();
         AudioSource sfx,music; AudioClip introTrack,battleTrack; readonly System.Collections.Generic.List<AudioClip> playlist=new System.Collections.Generic.List<AudioClip>(); int lastTrack=-1; bool combatMusic; float menuVolume,battleVolume,soundVolume; Sprite rounded;AudioClip ping,hit,victory,theme,laserSound,spawnSound,deathSound,weldSound,portalSound;
         Text clock,energy,crowns,tip,emoteText;
+        RectTransform introOverlay,introFrame; Text introTitle; RawImage introPortrait; VideoPlayer introVideo; RenderTexture introTexture; float introAge; bool introducing; int introHero=-1; Vector3 introRestPosition; Quaternion introRestRotation; float introRestSize; readonly Dictionary<string,AudioClip> heroVoices=new Dictionary<string,AudioClip>(); readonly HashSet<int> announced=new HashSet<int>(); float voiceCooldown;
         RectTransform energyFill;
         readonly Text[] cardNames=new Text[4],cardCosts=new Text[4];
         readonly RawImage[] cardArt=new RawImage[4];
@@ -134,7 +136,7 @@ namespace FiberClash.Native
             page=Panel(safe,name,color);page.GetComponent<Image>().raycastTarget=false;
             Canvas.ForceUpdateCanvases();var corners=new Vector3[4];safe.GetWorldCorners(corners);var lo=RectTransformUtility.WorldToScreenPoint(null,corners[0]);var hi=RectTransformUtility.WorldToScreenPoint(null,corners[2]);arena.SetViewport(Rect.MinMaxRect(lo.x/Screen.width,lo.y/Screen.height,hi.x/Screen.width,hi.y/Screen.height));arena.HidePreview();Track(name=="Battle");
         }
-        void StopBattle(){battle=null;paused=false;finished=false;selected=-1;arena.Clear();bars.Clear();audible.Clear();}
+        void StopBattle(){EndBattleIntro();announced.Clear();battle=null;paused=false;finished=false;selected=-1;arena.Clear();bars.Clear();audible.Clear();}
         void Header(string title)
         {
             var top=Panel(page,"Header",navy,0,.91f,1,1);
@@ -333,12 +335,67 @@ namespace FiberClash.Native
             energyFill=Panel(back,"Energy",purple);energyFill.GetComponent<Image>().raycastTarget=false;
             for(int i=1;i<10;i++){var tick=Panel(back,"Energy divider",new Color(.035f,.025f,.10f,.7f),i/10f-.002f,0,i/10f+.002f,1);tick.GetComponent<Image>().raycastTarget=false;} energy=Label(back,"5 / 10 dBm",32,white);
             emoteText=Label(page,"",42,gold);Place(emoteText.rectTransform,.1f,.76f,.9f,.865f);
-            Canvas.ForceUpdateCanvases();UpdateViewport();arena.Sync(battle,.016f);UpdateHud();
+            Canvas.ForceUpdateCanvases();UpdateViewport();arena.Sync(battle,.016f);UpdateHud();BeginBattleIntro();
         }
-        void Choose(int slot){if(paused||finished||battle==null)return;selected=slot;Play(ping);UpdateHud();}
+        void BeginBattleIntro()
+        {
+            introducing=true;introAge=0;introHero=-1;voiceCooldown=0;
+            var cam=arena.Camera;introRestPosition=cam.transform.position;introRestRotation=cam.transform.rotation;introRestSize=cam.orthographicSize;
+            introOverlay=Panel(page,"Cinematic intro",new Color(.015f,.025f,.055f,.97f));
+            var frame=introFrame=Panel(introOverlay,"Cinematic framing",new Color(.08f,.16f,.28f),.035f,.25f,.965f,.87f);
+            var art=CreateRect(frame,"Hero reveal");Place(art,.015f,.015f,.985f,.985f);introPortrait=art.gameObject.AddComponent<RawImage>();introPortrait.raycastTarget=false;
+            introTitle=Label(introOverlay,T("ПУТЬ НА АРЕНУ","VERSO L'ARENA"),54,gold);Place(introTitle.rectTransform,.035f,.875f,.965f,.985f);
+            var footer=Label(introOverlay,T("FIBER CLASH • ПОДГОТОВКА К БОЮ","FIBER CLASH • PREPARAZIONE ALLO SCONTRO"),25,white);Place(footer.rectTransform,.04f,.16f,.96f,.24f);
+            Button(introOverlay,T("ПРОПУСТИТЬ ›","SALTA ›"),panel,EndBattleIntro,.55f,.045f,.96f,.125f,31);
+            var clip=Resources.Load<VideoClip>("FiberClash/Video/BattleIntro");
+            if(clip!=null){
+                introVideo=introOverlay.gameObject.AddComponent<VideoPlayer>();introVideo.playOnAwake=false;introVideo.source=VideoSource.VideoClip;introVideo.clip=clip;introVideo.audioOutputMode=VideoAudioOutputMode.None;
+                introTexture=new RenderTexture(720,1280,0);introTexture.Create();introVideo.renderMode=VideoRenderMode.RenderTexture;introVideo.targetTexture=introTexture;
+                introVideo.loopPointReached+=p=>EndBattleIntro();introVideo.errorReceived+=(p,msg)=>{Debug.LogWarning(msg);if(introVideo!=null){introVideo.Stop();Destroy(introVideo);introVideo=null;}introAge=0;introHero=-1;};introVideo.Prepare();
+            }
+        }
+        void TickBattleIntro(float dt)
+        {
+            introAge+=dt;
+            if(introVideo!=null){
+                if(introVideo.isPrepared&&!introVideo.isPlaying){introPortrait.texture=introTexture;FitArt(introPortrait);introVideo.Play();}
+                if(introAge>Mathf.Max(12f,(float)introVideo.clip.length+10f))EndBattleIntro();
+                return;
+            }
+            if(introAge<2.2f){
+                introOverlay.GetComponent<Image>().color=new Color(.01f,.025f,.05f,.12f);
+                introFrame.gameObject.SetActive(false);
+                var cam=arena.Camera;float p=Mathf.SmoothStep(0,1,introAge/2.2f);
+                cam.transform.position=Vector3.Lerp(new Vector3(7,12,-22),introRestPosition,p);cam.transform.LookAt(Vector3.Lerp(new Vector3(0,1,-6),Vector3.zero,p));
+                cam.orthographicSize=Mathf.Lerp(introRestSize*.52f,introRestSize,p);
+                return;
+            }
+            introOverlay.GetComponent<Image>().color=new Color(.015f,.025f,.055f,.98f);
+            introPortrait.transform.parent.gameObject.SetActive(true);
+            int index=Mathf.FloorToInt((introAge-2.2f)/.8f);
+            if(index>=4){EndBattleIntro();return;}
+            if(index!=introHero){introHero=index;string id=battle.Hand[0][index];introPortrait.texture=catalog.Art(id);FitArt(introPortrait);introTitle.text=catalog.ById[id].Title(progress.Data.italian);PlayHeroVoice(id,"intro");}
+            introPortrait.rectTransform.localScale=Vector3.one*Mathf.Lerp(.96f,1.04f,Mathf.Repeat((introAge-2.2f)/.8f,1));
+        }
+        void EndBattleIntro()
+        {
+            if(!introducing)return;introducing=false;
+            if(introVideo!=null){introVideo.Stop();introVideo.targetTexture=null;introVideo=null;}
+            if(introTexture!=null){introTexture.Release();Destroy(introTexture);introTexture=null;}
+            if(introOverlay!=null){introOverlay.gameObject.SetActive(false);Destroy(introOverlay.gameObject);introOverlay=null;}
+            if(arena!=null){arena.Camera.transform.position=introRestPosition;arena.Camera.transform.rotation=introRestRotation;arena.Camera.orthographicSize=introRestSize;}
+        }
+        void PlayHeroVoice(string id,string action)
+        {
+            if(voiceCooldown>0||!progress.Data.sound)return;
+            string key=id+"/"+action;
+            if(!heroVoices.TryGetValue(key,out var clip)){clip=Resources.Load<AudioClip>("FiberClash/Voices/"+key);heroVoices[key]=clip;}
+            if(clip!=null){Play(clip,.85f);voiceCooldown=Mathf.Max(.8f,clip.length);}
+        }
+        void Choose(int slot){if(introducing||paused||finished||battle==null)return;selected=slot;Play(ping);UpdateHud();}
         void PreviewAt(Vector2 p)
         {
-            if(battle==null||selected<0||board==null||paused||!RectTransformUtility.RectangleContainsScreenPoint(board,p,null)){arena.HidePreview();return;}
+            if(introducing||battle==null||selected<0||board==null||paused||!RectTransformUtility.RectangleContainsScreenPoint(board,p,null)){arena.HidePreview();return;}
             var c=catalog.ById[battle.Hand[0][selected]];var point=arena.BoardPoint(p);arena.Preview(point,battle.CanDeploy(0,selected,point),c.Spell?Mathf.Max(.55f,c.splashRadius):.65f);
         }
         void DeployAt(Vector2 p)
@@ -385,7 +442,7 @@ namespace FiberClash.Native
         }
         void TogglePause()
         {
-            if(paused||finished||battle==null)return;paused=true;
+            if(introducing||paused||finished||battle==null)return;paused=true;
             var modal=Panel(page,"Pause",new Color(0,0,0,.85f));var p=Panel(modal,"Panel",panel,.08f,.36f,.92f,.65f);
             Label(p,T("ПАУЗА","PAUSA"),48,white);
             Button(p,T("ПРОДОЛЖИТЬ","CONTINUA"),blue,()=>{paused=false;Destroy(modal.gameObject);},.10f,.34f,.90f,.58f,32);
@@ -393,7 +450,7 @@ namespace FiberClash.Native
         }
         void ShowBattleEmotes()
         {
-            if(battle==null||finished)return;
+            if(introducing||battle==null||finished)return;
             var modal=Panel(page,"Emote picker",panel,.10f,.60f,.90f,.86f);
             var offers=catalog.Data.emotes.Where(e=>progress.Data.emotes.Contains(e.id)).ToArray();
             for(int i=0;i<offers.Length;i++){var e=offers[i];int col=i%4,row=i/4;Button(modal,e.glyph+"\n"+(progress.Data.italian?e.titleIt:e.titleRu),purple,()=>{emoteText.text=e.glyph+" "+(progress.Data.italian?e.titleIt:e.titleRu);emoteTime=2.5f;Destroy(modal.gameObject);},col*.25f,.48f-row*.36f,(col+1)*.25f,.83f-row*.36f,22);}
@@ -410,18 +467,20 @@ namespace FiberClash.Native
         void Update()
         {
             SafeArea();if(screen=="Home")TickHome(Time.unscaledDeltaTime);if(combatMusic&&music!=null&&!music.isPlaying)NextBattleTrack();if(battle==null)return;
+            voiceCooldown=Mathf.Max(0,voiceCooldown-Time.unscaledDeltaTime);if(introducing){TickBattleIntro(Time.unscaledDeltaTime);return;}
             if(emoteTime>0){emoteTime-=Time.unscaledDeltaTime;if(emoteTime<=0&&emoteText!=null)emoteText.text="";}
             if(paused||finished)return;
             float dt=Mathf.Min(.15f,Time.deltaTime);accumulator+=dt;
             while(accumulator>=.05f&&battle.Winner==-2){battle.Step(.05f);accumulator-=.05f;}
             UpdateViewport();arena.Sync(battle,dt);UpdateHud();Health();
-            foreach(var e in battle.Effects)if(audible.Add(e)){switch(e.kind){case "hit": case "impact": Play(hit,.25f);break;case "laser":Play(laserSound,.28f);break;case "weld":Play(weldSound,.35f);break;case "spawn":Play(spawnSound,.30f);break;case "death":Play(deathSound,.32f);break;case "portal":Play(portalSound,.35f);break;default:Play(portalSound,.15f);break;}}
+            foreach(var actor in battle.Actors)if(!actor.Tower&&actor.team==0&&announced.Add(actor.uid))PlayHeroVoice(actor.card.id,"spawn");
+            foreach(var e in battle.Effects)if(audible.Add(e)){switch(e.kind){case "combo":Play(portalSound,.42f);if(e.source!=null&&!e.source.Tower)PlayHeroVoice(e.source.card.id,"combo");break;case "hit": case "impact": Play(hit,.25f);break;case "laser":Play(laserSound,.28f);break;case "weld":Play(weldSound,.35f);break;case "spawn":Play(spawnSound,.30f);break;case "death":Play(deathSound,.32f);break;case "portal":Play(portalSound,.35f);break;default:Play(portalSound,.15f);break;}}
             audible.RemoveWhere(e=>!battle.Effects.Contains(e));
             if(battle.Winner!=-2)Result();
         }
-        void LateUpdate(){if(board!=null)UpdateViewport();}
+        void LateUpdate(){if(board!=null&&!introducing)UpdateViewport();}
         void OnApplicationPause(bool value){if(value){progress?.Save();if(battle!=null&&!paused&&!finished)TogglePause();}}
-        void OnDestroy(){arena?.Dispose();if(homeGradient!=null)Destroy(homeGradient);}
+        void OnDestroy(){EndBattleIntro();arena?.Dispose();if(homeGradient!=null)Destroy(homeGradient);}
         void CreateAudio()
         {
             sfx=gameObject.AddComponent<AudioSource>();sfx.playOnAwake=false;music=gameObject.AddComponent<AudioSource>();music.playOnAwake=false;
