@@ -273,7 +273,7 @@ namespace FiberClash.Native
             foreach(var a in battle.Actors){
                 live.Add(a.uid);if(!views.TryGetValue(a.uid,out var v)){v=Create(a);views.Add(a.uid,v);}
                 if(a.dead&&a.Tower){v.body.localScale=Vector3.Lerp(v.body.localScale,new Vector3(1,.22f,1),dt*4);continue;}
-                float fly=a.Flying?.9f+Mathf.Sin(Time.time*6+a.uid)*.08f:0;
+                float fly=a.Flying ? .9f+Mathf.Sin(Time.time*6+a.uid)*.08f:0;
                 float jump=!a.Tower&&a.card.canJumpTrench&&a.pos.y>Battle.RiverLow&&a.pos.y<Battle.RiverHigh?Mathf.Sin((a.pos.y-Battle.RiverLow)/(Battle.RiverHigh-Battle.RiverLow)*Mathf.PI)*.82f:0;
                 Vector3 p=World(a.pos,fly+jump);v.root.position=Vector3.Lerp(v.root.position,p,1-Mathf.Exp(-dt*20));
                 float travelled=Vector3.Distance(v.root.position,v.last);v.last=v.root.position;
