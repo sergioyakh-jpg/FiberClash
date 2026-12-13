@@ -7,7 +7,7 @@ namespace FiberClash.Native
 {
     public sealed class Fighter
     {
-        public int uid,team,level=1;
+        public int uid,team,level=1,comboCount;
         public CardData card;
         public string towerKind,skin="";
         public Vector2 pos,previous,heading=Vector2.up;
@@ -202,6 +202,19 @@ namespace FiberClash.Native
             if(splash>.05f){foreach(var b in Actors.ToArray())if(Targetable(a,b)&&Vector2.Distance(b.pos,target.pos)<=splash)Damage(b,damage,stun);Effect("impact",target.pos,a.team,splash,.42f,a,target);}
             else{Damage(target,damage,stun);Effect(a.range>2?"laser":"hit",target.pos,a.team,.55f,.26f,a,target);}
             if(!a.Tower&&a.card.id=="ROMA_DEATH_SPLICER")Effect("weld",target.pos,a.team,3.8f,.62f,a,target);
+            if(!a.Tower){
+                string id=a.card.id;
+                bool hero=id=="BRUCE"||id=="VADIK_THUNDER_RIDER"||id=="ROMA_DEATH_SPLICER"||id=="LESHA_PINK_PHANTOM"||id=="PORTAL_DUO"||id=="RICK_MORTY"||id.Contains("PANDA");
+                if(hero&&++a.comboCount>=3){
+                    a.comboCount=0;
+                    float radius=id=="ROMA_DEATH_SPLICER"?2.2f:id=="LESHA_PINK_PHANTOM"?1.8f:1.35f;
+                    foreach(var enemy in Actors.ToArray())if(Targetable(a,enemy)&&Vector2.Distance(enemy.pos,target.pos)<=radius)Damage(enemy,a.damage*(enemy.Tower ? .20f : .55f),.18f);
+                    Effect("combo",target.pos,a.team,radius,.75f,a,target);
+                    if(id=="BRUCE"||id=="VADIK_THUNDER_RIDER")Effect("laser",target.pos,a.team,.8f,.4f,a,target);
+                    else if(id=="ROMA_DEATH_SPLICER")Effect("weld",target.pos,a.team,radius,.7f,a,target);
+                    else if(id=="PORTAL_DUO"||id=="RICK_MORTY")Effect("portal",target.pos,a.team,radius,.8f,a,target);
+                }
+            }
         }
         void Bot(float dt)
         {
