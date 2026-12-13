@@ -30,7 +30,7 @@ namespace FiberClash.Native
         Catalog catalog;Progress progress;ArenaView arena;Battle battle;
         Canvas canvas;RectTransform safe,page,board,healthLayer;Font font;
         FCLan lan; Text lanStatus; InputField lanIP; bool lanHello,startingFriendly; int localTeam; float lanLast; readonly Queue<string> remoteMoves=new Queue<string>();
-        int secretTaps,secretPage,showcaseIndex; float secretTapTime; string[] showcaseIds={"BRUCE","VADIK_THUNDER_RIDER","ROMA_DEATH_SPLICER","LESHA_PINK_PHANTOM","PORTAL_DUO"};
+        int secretTaps,secretPage,showcaseIndex; float secretTapTime; string[] showcaseIds={"BRUCE","VADIK_THUNDER_RIDER","ROMA_DEATH_SPLICER","LESHA_PINK_PHANTOM","VADIK_CRIMSON_PANDA","PORTAL_DUO"};
         RectTransform homeBackdrop,homeLogo,homeHero; RawImage homeArt; Texture2D homeGradient; float homeAge; readonly List<RectTransform> homeItems=new List<RectTransform>(); readonly List<CanvasGroup> homeFades=new List<CanvasGroup>(); readonly List<RectTransform> homeSparks=new List<RectTransform>();
         AudioSource sfx,music; AudioClip introTrack,battleTrack; readonly System.Collections.Generic.List<AudioClip> playlist=new System.Collections.Generic.List<AudioClip>(); int lastTrack=-1; bool combatMusic; float menuVolume,battleVolume,soundVolume; Sprite rounded;AudioClip ping,hit,victory,theme,laserSound,spawnSound,deathSound,weldSound,portalSound;
         Text clock,energy,crowns,tip,emoteText;
@@ -441,17 +441,12 @@ namespace FiberClash.Native
             if(clip!=null){
                 introVideo=introOverlay.gameObject.AddComponent<VideoPlayer>();introVideo.playOnAwake=false;introVideo.source=VideoSource.VideoClip;introVideo.clip=clip;introVideo.audioOutputMode=VideoAudioOutputMode.None;
                 introTexture=new RenderTexture(720,1280,0);introTexture.Create();introVideo.renderMode=VideoRenderMode.RenderTexture;introVideo.targetTexture=introTexture;
-                introVideo.loopPointReached+=p=>EndBattleIntro();introVideo.errorReceived+=(p,msg)=>{Debug.LogWarning(msg);if(introVideo!=null){introVideo.Stop();Destroy(introVideo);introVideo=null;}introAge=0;introHero=-1;};introVideo.Prepare();
+                introVideo.loopPointReached+=p=>EndBattleIntro();introVideo.errorReceived+=(p,msg)=>{Debug.LogWarning(msg);if(introVideo!=null){introVideo.Stop();Destroy(introVideo);introVideo=null;}introAge=2.2f;introHero=-1;};introVideo.Prepare();
             }
         }
         void TickBattleIntro(float dt)
         {
             introAge+=dt;
-            if(introVideo!=null){
-                if(introVideo.isPrepared&&!introVideo.isPlaying){introPortrait.texture=introTexture;FitArt(introPortrait);introVideo.Play();}
-                if(introAge>Mathf.Max(12f,(float)introVideo.clip.length+10f))EndBattleIntro();
-                return;
-            }
             if(introAge<2.2f){
                 introOverlay.GetComponent<Image>().color=new Color(.01f,.025f,.05f,.12f);
                 introFrame.gameObject.SetActive(false);
@@ -460,11 +455,18 @@ namespace FiberClash.Native
                 cam.orthographicSize=Mathf.Lerp(introRestSize*.52f,introRestSize,p);
                 return;
             }
+            if(introVideo!=null){
+                introFrame.gameObject.SetActive(true);introOverlay.GetComponent<Image>().color=new Color(.015f,.025f,.055f,.98f);
+                if(introVideo.isPrepared&&!introVideo.isPlaying){introPortrait.texture=introTexture;FitArt(introPortrait);introTitle.text="FIBER CLASH • NEXTGEN";introVideo.Play();}
+                if(!introVideo.isPrepared&&introAge>7f){introVideo.Stop();Destroy(introVideo);introVideo=null;introAge=2.2f;introHero=-1;return;}
+                if(introAge>Mathf.Max(14f,(float)introVideo.clip.length+10f))EndBattleIntro();
+                return;
+            }
             introOverlay.GetComponent<Image>().color=new Color(.015f,.025f,.055f,.98f);
-            introPortrait.transform.parent.gameObject.SetActive(true);
+            introFrame.gameObject.SetActive(true);
             int index=Mathf.FloorToInt((introAge-2.2f)/.8f);
             if(index>=4){EndBattleIntro();return;}
-            if(index!=introHero){introHero=index;string id=battle.Hand[localTeam][index];introPortrait.texture=catalog.Art(id);FitArt(introPortrait);introTitle.text=catalog.ById[id].Title(progress.Data.italian);PlayHeroVoice(id,"intro");}
+            if(index!=introHero){introHero=index;voiceCooldown=0;string id=battle.Hand[localTeam][index];introPortrait.texture=catalog.Art(id);FitArt(introPortrait);introTitle.text=catalog.ById[id].Title(progress.Data.italian);PlayHeroVoice(id,"intro");}
             introPortrait.rectTransform.localScale=Vector3.one*Mathf.Lerp(.96f,1.04f,Mathf.Repeat((introAge-2.2f)/.8f,1));
         }
         void EndBattleIntro()
@@ -478,8 +480,8 @@ namespace FiberClash.Native
         void PlayHeroVoice(string id,string action)
         {
             if(voiceCooldown>0||!progress.Data.sound)return;
-            string key=id+"/"+action;
-            if(!heroVoices.TryGetValue(key,out var clip)){clip=Resources.Load<AudioClip>("FiberClash/Voices/"+key);heroVoices[key]=clip;}
+            string key=id+"/"+(progress.Data.italian?"it":"ru")+"/"+action;
+            if(!heroVoices.TryGetValue(key,out var clip)){clip=Resources.Load<AudioClip>("FiberClash/Voices/"+key)??Resources.Load<AudioClip>("FiberClash/Voices/"+id+"/"+action);heroVoices[key]=clip;}
             if(clip!=null){Play(clip,.85f);voiceCooldown=Mathf.Max(.8f,clip.length);}
         }
         void Choose(int slot){if(introducing||paused||finished||battle==null)return;selected=slot;Play(ping);UpdateHud();}
@@ -490,7 +492,7 @@ namespace FiberClash.Native
         }
         void DeployAt(Vector2 p)
         {
-            arena.HidePreview();if(battle==null||selected<0||paused||finished||board==null||!RectTransformUtility.RectangleContainsScreenPoint(board,p,null))return;
+            arena.HidePreview();if(introducing||battle==null||selected<0||paused||finished||board==null||!RectTransformUtility.RectangleContainsScreenPoint(board,p,null))return;
             var point=arena.BoardPoint(p);bool ok;
             if(battle.Friendly){if(lan==null||!battle.CanDeploy(localTeam,selected,point))return;int x=Mathf.RoundToInt(point.x*100),y=Mathf.RoundToInt(point.y*100);if(lan.Host)ok=LanDeploy(0,selected,x,y);else{lan.Send("MOVE|"+selected+"|"+x+"|"+y);ok=true;}}
             else ok=battle.Deploy(0,selected,point);
@@ -566,8 +568,8 @@ namespace FiberClash.Native
             float dt=Mathf.Min(.15f,Time.deltaTime);accumulator+=dt;
             while(accumulator>=.05f&&battle.Winner==-2){if(!battle.Friendly)battle.Step(.05f);else if(lan!=null&&lan.Host){while(remoteMoves.Count>0){var p=remoteMoves.Dequeue().Split('|');if(int.TryParse(p[1],out int slot)&&int.TryParse(p[2],out int x)&&int.TryParse(p[3],out int y))LanDeploy(1,slot,x,y);}battle.Step(.05f);lan.Send("TICK");}accumulator-=.05f;}
             UpdateViewport();arena.Sync(battle,dt);UpdateHud();Health();
-            foreach(var actor in battle.Actors)if(!actor.Tower&&actor.team==0&&announced.Add(actor.uid))PlayHeroVoice(actor.card.id,"spawn");
-            foreach(var e in battle.Effects)if(audible.Add(e)){switch(e.kind){case "combo":Play(portalSound,.42f);if(e.source!=null&&!e.source.Tower)PlayHeroVoice(e.source.card.id,"combo");break;case "hit": case "impact": Play(hit,.25f);break;case "laser":Play(laserSound,.28f);break;case "weld":Play(weldSound,.35f);break;case "spawn":Play(spawnSound,.30f);break;case "death":Play(deathSound,.32f);break;case "portal":Play(portalSound,.35f);break;default:Play(portalSound,.15f);break;}}
+            foreach(var actor in battle.Actors)if(!actor.Tower&&actor.team==localTeam&&announced.Add(actor.uid))PlayHeroVoice(actor.card.id,"spawn");
+            foreach(var e in battle.Effects)if(audible.Add(e)){switch(e.kind){case "combo":Play(portalSound,.42f);if(e.source!=null&&!e.source.Tower&&e.source.team==localTeam)PlayHeroVoice(e.source.card.id,"combo");break;case "hit": case "impact": Play(hit,.25f);break;case "laser":Play(laserSound,.28f);break;case "weld":Play(weldSound,.35f);break;case "spawn":Play(spawnSound,.30f);break;case "death":Play(deathSound,.32f);break;case "portal":Play(portalSound,.35f);break;default:Play(portalSound,.15f);break;}}
             audible.RemoveWhere(e=>!battle.Effects.Contains(e));
             if(battle.Winner!=-2)Result();
         }
