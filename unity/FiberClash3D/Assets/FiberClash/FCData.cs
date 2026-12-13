@@ -49,6 +49,7 @@ namespace FiberClash.Native
         public int Price(CardData c)=> c.rarity=="LEGENDARY"?Data.cardPrices.LEGENDARY:c.rarity=="EPIC"?Data.cardPrices.EPIC:c.rarity=="RARE"?Data.cardPrices.RARE:Data.cardPrices.COMMON;
         public Texture2D Art(string id)
         {
+            var custom=Resources.Load<Texture2D>("FiberClash/CustomArt/"+id);if(custom!=null)return custom;
             var hero=Resources.Load<Texture2D>("HeroCards/"+id);
             return hero!=null?hero:Resources.Load<Texture2D>("FiberClash/Cards/"+id);
         }
