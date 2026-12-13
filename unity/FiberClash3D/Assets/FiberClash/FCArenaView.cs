@@ -177,7 +177,7 @@ namespace FiberClash.Native
             public Transform root,body,turret,welder;
             public Transform[] legs,arms,wheels,rotors;
             public RigMotion rig,second,dog;
-            public float movePhase,deathAge,seat;
+            public float movePhase,deathAge,seat,age; public Vector3 baseScale; public bool wasAttacking;
             public Vector3 last;public Quaternion turretRest;
             public Fighter actor;
             public string kind;
@@ -188,7 +188,7 @@ namespace FiberClash.Native
             readonly GameObject model;readonly Dictionary<string,AnimationClip> clips;
             readonly Animation legacy;readonly Animator animator;
             PlayableGraph graph;AnimationMixerPlayable mixer;AnimationClipPlayable current,old;
-            string state="";float fade;
+            string state="";float fade; bool restart;
             public RigMotion(GameObject model,AnimationClip[] source)
             {
                 this.model=model;clips=new Dictionary<string,AnimationClip>(StringComparer.OrdinalIgnoreCase);
@@ -199,6 +199,7 @@ namespace FiberClash.Native
                 if(animator==null&&clips.Values.Any(c=>!c.legacy))animator=model.AddComponent<Animator>();
                 if(animator!=null){animator.applyRootMotion=false;animator.runtimeAnimatorController=null;animator.cullingMode=AnimatorCullingMode.CullUpdateTransforms;}
             }
+            public void Retrigger(){restart=true;}
             public bool Has(string n)=>clips.ContainsKey(n)||(legacy!=null&&legacy.GetClip(n)!=null);
             public void Tick(string want,float speed,float dt)
             {
@@ -207,13 +208,14 @@ namespace FiberClash.Native
                 bool loop=want=="idle"||want=="walk"||want=="run"||want=="sprint"||want=="static";
                 if(legacy!=null&&legacy.GetClip(want)!=null){
                     var st=legacy[want];st.wrapMode=loop?WrapMode.Loop:WrapMode.ClampForever;st.speed=speed;
-                    if(state!=want){legacy.CrossFade(want,.12f);state=want;}return;
+                    if(state!=want||restart){if(restart&&state==want){st.time=0;legacy.Play(want);}else legacy.CrossFade(want,.12f);state=want;}restart=false;return;
                 }
                 if(animator==null||!clips.TryGetValue(want,out var clip)||clip.legacy)return;
                 if(!graph.IsValid()){
                     graph=PlayableGraph.Create("FC rig");graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
                     mixer=AnimationMixerPlayable.Create(graph,2);var output=AnimationPlayableOutput.Create(graph,"Pose",animator);output.SetSourcePlayable(mixer);graph.Play();
                 }
+                if(restart&&state==want&&current.IsValid())current.SetTime(0);restart=false;
                 if(state!=want||!current.IsValid()){
                     if(old.IsValid()){graph.Disconnect(mixer,1);graph.DestroyPlayable(old);}
                     if(current.IsValid()){graph.Disconnect(mixer,0);old=current;graph.Connect(old,0,mixer,1);mixer.SetInputWeight(1,1);}
@@ -327,7 +329,7 @@ namespace FiberClash.Native
                 var ring=Cylinder(v.root,a.skin=="GOLD"?gold:a.skin=="VOID"?new Color(.7f,.25f,1):c,0,.075f,0,.72f,.025f,.72f);
                 ring.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
             }
-            v.last=v.root.position;if(v.turret!=null)v.turretRest=v.turret.localRotation;v.renderers=v.root.GetComponentsInChildren<Renderer>(true);return v;
+            v.baseScale=v.body.localScale;v.last=v.root.position;if(v.turret!=null)v.turretRest=v.turret.localRotation;v.renderers=v.root.GetComponentsInChildren<Renderer>(true);return v;
         }
         void Drop(ActorView v){v.rig?.Dispose();v.second?.Dispose();v.dog?.Dispose();Object.Destroy(v.root.gameObject);}
         public void Clear()
@@ -356,11 +358,23 @@ namespace FiberClash.Native
                 if(!a.Building&&a.heading.sqrMagnitude>.001f)v.root.rotation=Quaternion.Slerp(v.root.rotation,Quaternion.LookRotation(new Vector3(a.heading.x,0,-a.heading.y)),1-Mathf.Exp(-dt*15));
                 bool attack=a.attackPulse>0,weld=!a.Tower&&a.card.id=="ROMA_DEATH_SPLICER"&&(a.windup>0||attack);
                 string pose=weld?"sit":attack?(a.range>2?"holding-right-shoot":"attack-melee-right"):moving?"walk":"idle";
-                float speed=a.stun>0?0:1;
+                float speed=a.stun>0?0:moving?Mathf.Clamp(a.speed/1.6f,.8f,1.8f):1;
+                v.age+=dt;
+                if(attack&&!v.wasAttacking){v.rig?.Retrigger();v.second?.Retrigger();v.dog?.Retrigger();}v.wasAttacking=attack;
+                float spawn=a.Tower?1:Mathf.SmoothStep(.35f,1,Mathf.Clamp01(v.age/.28f));
+                float strike=attack?Mathf.Sin(Mathf.PI*Mathf.Clamp01(a.attackPulse/.38f)):0;
+                float impact=Mathf.Clamp01(a.hitPulse/.18f);
+                if(!a.Building){
+                    float bounce=moving?Mathf.Abs(Mathf.Sin(v.movePhase))*.075f:Mathf.Sin(v.age*3+a.uid)*.025f;
+                    v.body.localPosition=new Vector3(0,bounce*(1-impact),strike*(a.range>2?-.08f:.16f));
+                    v.body.localRotation=Quaternion.Euler(-strike*12+impact*10,0,moving?Mathf.Sin(v.movePhase)*5:impact*9);
+                    v.body.localScale=Vector3.Scale(v.baseScale,new Vector3(spawn*(1+impact*.08f),spawn*(1-impact*.10f),spawn*(1+impact*.08f)));
+                }else{v.body.localScale=v.baseScale*(1+strike*.025f-impact*.02f);}
+                if(moving&&v.rig!=null&&a.speed>2.2f&&v.rig.Has("run"))pose="run";
                 v.rig?.Tick(v.kind=="rider"?"drive":v.kind=="dog"?(moving?"run":attack?"eat":"idle"):pose,speed,dt);
                 v.second?.Tick(pose,speed,dt);v.dog?.Tick(moving?"run":attack?"eat":"idle",speed,dt);
                 if(v.welder!=null)v.welder.gameObject.SetActive(weld);
-                v.seat=Mathf.Lerp(v.seat,weld?1:0,dt*10);if(v.rig==null&&v.kind=="human")v.body.localPosition=Vector3.down*v.seat*.37f;
+                v.seat=Mathf.Lerp(v.seat,weld?1:0,dt*10);if(v.rig==null&&v.kind=="human")v.body.localPosition+=Vector3.down*v.seat*.37f;
                 v.movePhase+=travelled*9;
                 if(v.legs!=null)for(int i=0;i<v.legs.Length;i++)v.legs[i].localRotation=Quaternion.Euler((moving?Mathf.Sin(v.movePhase+i*Mathf.PI)*35:0)-v.seat*50,0,0);
                 if(v.arms!=null)for(int i=0;i<v.arms.Length;i++)v.arms[i].localRotation=Quaternion.Euler(attack?-65: moving?Mathf.Sin(v.movePhase+i*Mathf.PI)*-25:0,0,0);
@@ -374,26 +388,30 @@ namespace FiberClash.Native
             foreach(var id in views.Keys.ToArray())if(!live.Contains(id)){
                 var v=views[id];v.deathAge+=dt;v.rig?.Tick("die",1,dt);v.second?.Tick("die",1,dt);
                 if(v.rig==null)v.body.localRotation=Quaternion.Euler(0,0,Mathf.Min(90,v.deathAge*150));
-                if(v.deathAge>.7f){Drop(v);views.Remove(id);}
+                v.body.localScale=v.baseScale*Mathf.Lerp(1,.05f,Mathf.Clamp01((v.deathAge-.3f)/.5f));if(v.deathAge>.8f){Drop(v);views.Remove(id);}
             }
             var active=new HashSet<FieldEffect>(battle.Effects);
             foreach(var e in battle.Effects){
                 if(!effects.TryGetValue(e,out var o)){
                     Color color=e.kind=="pinkDeath"?new Color(.32f,.75f,.18f):e.kind=="portal"?new Color(.67f,.15f,1):Team(e.team);
                     if(e.kind=="laser"||e.kind=="weld"){
-                        o=new GameObject("Energy beam");o.transform.SetParent(fx);var line=o.AddComponent<LineRenderer>();line.positionCount=2;line.startWidth=.09f;line.endWidth=.035f;line.sharedMaterial=Mat(color,0,2);line.numCapVertices=2;
+                        o=new GameObject("Energy beam");o.transform.SetParent(fx);var line=o.AddComponent<LineRenderer>();line.positionCount=2;line.startWidth=.18f;line.endWidth=.055f;line.sharedMaterial=Mat(color,0,2);line.numCapVertices=2;
                         line.SetPosition(0,World(e.source!=null?e.source.pos:e.point,.9f));line.SetPosition(1,World(e.target!=null?e.target.pos:e.point,.6f));
                     }else if(e.kind=="pinkDeath"){
                         o=Sphere(fx,color,0,0,0,.1f,.1f,.1f,1.2f);o.transform.position=World(e.point,.18f);
                         o.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
                     }else{
                         o=new GameObject("Area pulse");o.transform.SetParent(fx);var ring=o.AddComponent<LineRenderer>();
-                        ring.loop=true;ring.positionCount=36;ring.startWidth=ring.endWidth=.10f;ring.sharedMaterial=Mat(color,0,2);ring.shadowCastingMode=ShadowCastingMode.Off;
+                        ring.loop=true;ring.positionCount=48;ring.startWidth=ring.endWidth=.16f;ring.sharedMaterial=Mat(color,0,2);ring.shadowCastingMode=ShadowCastingMode.Off;
                     }
-                    if(e.kind=="death"||e.kind=="impact"||e.kind=="hit"||e.kind=="weld")Burst(e.point,e.kind=="death"?stone:color,e.kind=="death"?8:4);
+                    if(e.kind=="death"||e.kind=="impact"||e.kind=="hit"||e.kind=="weld"||e.kind=="spawn"||e.kind=="portal")Burst(e.point,e.kind=="death"?stone:e.kind=="weld"?new Color(1,.65f,.14f):color,e.kind=="death"?18:e.kind=="weld"?14:7);
+                    if(e.kind=="death"||e.kind=="portal"||e.kind=="weld"||e.kind=="impact"){
+                        var flash=new GameObject("VFX flash");flash.transform.SetParent(o.transform,false);flash.transform.position=World(e.point,.65f);
+                        var lamp=flash.AddComponent<Light>();lamp.type=LightType.Point;lamp.color=color;lamp.range=3.5f;lamp.intensity=2.2f;
+                    }
                     effects.Add(e,o);
                 }
-                var line2=o.GetComponent<LineRenderer>();float t=Mathf.Clamp01(e.age/e.duration);
+                var line2=o.GetComponent<LineRenderer>();float t=Mathf.Clamp01(e.age/Mathf.Max(.01f,e.duration));var lamp2=o.GetComponentInChildren<Light>();if(lamp2!=null)lamp2.intensity=2.2f*Mathf.Pow(1-t,2);
                 if(line2!=null){line2.widthMultiplier=Mathf.Max(.08f,1-t);if(line2.loop){float r=Mathf.Max(.05f,e.radius*Mathf.Lerp(.30f,1,t));for(int k=0;k<line2.positionCount;k++){float a=k*Mathf.PI*2/line2.positionCount;line2.SetPosition(k,World(e.point+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*r,.18f));}}}
                 else {float s=Mathf.Max(.12f,e.radius*2*Mathf.Sin(Mathf.PI*Mathf.Clamp(t,.04f,.98f)));o.transform.position=World(e.point,.18f);o.transform.localScale=new Vector3(s,e.kind=="pinkDeath"?s*.55f:.12f,s);}
             }
