@@ -11,7 +11,7 @@ namespace FiberClash.Native
         public CardData card;
         public string towerKind,skin="";
         public Vector2 pos,previous,heading=Vector2.up;
-        public float hp,maxHp,shield,damage,speed,range,cooldown,stun,life,spawnClock,windup,attackPulse,hitPulse,travel;
+        public float hp,maxHp,shield,damage,speed,range,cooldown,stun,life,spawnClock,windup,attackPulse,hitPulse,travel,haste,slow,curse;
         public bool charged,dead;
         public bool Tower => towerKind!=null;
         public bool Building => Tower||card.Building;
@@ -24,7 +24,7 @@ namespace FiberClash.Native
     }
     sealed class SpellField
     {
-        public CardData card;public int team,level;public Vector2 point;public float time,tick;
+        public CardData card;public int team,level;public Vector2 point;public float time,tick;public FieldEffect visual;public HashSet<int> hit=new HashSet<int>();
     }
     public sealed class Battle
     {
@@ -92,18 +92,24 @@ namespace FiberClash.Native
         {
             string id=c.id;
             if(id=="MIRROR_PATCH"){
-                string previous=lastPlayed[t];if(previous!=null&&catalog.ById.TryGetValue(previous,out var last)&&!last.Spell)Spawn(last,t,p,level);else Spawn(catalog.ById["UZK_CREW"],t,p,level);return;
+                string previous=lastPlayed[t];if(previous!=null&&catalog.ById.TryGetValue(previous,out var last)&&last.id!="MIRROR_PATCH"){int mirrored=Mathf.Min(14,level+2);if(last.Spell)Cast(last,t,p,mirrored);else Spawn(last,t,p,mirrored);}return;
             }
             if(id=="CLONE_SPLITTER"){
                 foreach(var a in Actors.Where(a=>!a.dead&&!a.Building&&a.team==t&&Vector2.Distance(a.pos,p)<=Mathf.Max(.8f,c.splashRadius)).ToArray()){
-                    int before=Actors.Count;Spawn(a.card,t,a.pos+new Vector2(.35f,0),a.level,null,1);if(Actors.Count>before){Actors[Actors.Count-1].hp=1;Actors[Actors.Count-1].maxHp=1;Actors[Actors.Count-1].shield=0;}
+                    int before=Actors.Count;Spawn(a.card,t,a.pos+new Vector2(.35f,0),a.level,null,1);if(Actors.Count>before){Actors[Actors.Count-1].hp=1;Actors[Actors.Count-1].maxHp=1;Actors[Actors.Count-1].shield=120;}
                 }return;
             }
-            if(id=="BARREL_GOBLINS"){Spawn(catalog.ById["UZK_CREW"],t,p,level,null,3);return;}
+            if(id=="BARREL_GOBLINS"){ApplySpell(c,t,p,level,1);Spawn(catalog.ById["UZK_CREW"],t,p,level,null,3);Effect(id,p,t,c.splashRadius,.55f);return;}
+            if(id=="NITROGEN_FREEZE"||id=="ROYAL_SHIELD_DOME"){ApplySpell(c,t,p,level,1);Effect(id,p,t,c.splashRadius,Mathf.Max(.55f,c.lifetimeSec));return;}
+            if(id=="ARC_LIGHTNING"){
+                foreach(var a in Actors.Where(a=>!a.dead&&a.team!=t&&Vector2.Distance(a.pos,p)<=c.splashRadius).OrderByDescending(a=>a.hp).Take(3).ToArray()){
+                    Damage(a,c.Scale(c.baseDamage,level)*(a.Tower ? .35f:1),c.stunDurationSec);Effect("laser",a.pos,t,.5f,.38f,null,a);}
+                return;
+            }
             if(id=="ROYAL_DELIVERY_DROP")Spawn(catalog.ById["SHOVEL_KNIGHT"],t,p,level,null,1);
             if(c.lifetimeSec>0||id=="TRENCH_GRAVEYARD"){
-                fields.Add(new SpellField{card=c,team=t,level=level,point=p,time=Mathf.Max(1,c.lifetimeSec),tick=0});
-                Effect(id,p,t,Mathf.Max(.8f,c.splashRadius),Mathf.Max(1,c.lifetimeSec));return;
+                var visual=new FieldEffect{kind=id,point=p,team=t,radius=Mathf.Max(.8f,c.splashRadius),duration=Mathf.Max(1,c.lifetimeSec)};
+                Effects.Add(visual);fields.Add(new SpellField{card=c,team=t,level=level,point=p,time=Mathf.Max(1,c.lifetimeSec),tick=0,visual=visual});return;
             }
             ApplySpell(c,t,p,level,1f);Effect(id,p,t,Mathf.Max(.8f,c.splashRadius),.65f);
         }
@@ -114,10 +120,15 @@ namespace FiberClash.Native
                 if(a.dead||Vector2.Distance(a.pos,p)>radius)continue;
                 bool ally=a.team==team;string id=c.id;
                 if(id.Contains("HEAL")){if(ally&&!a.Tower)a.hp=Mathf.Min(a.maxHp,a.hp+c.Scale(c.baseDamage,level)*factor);continue;}
-                if(id.Contains("RAGE")){if(ally&&!a.Building)a.cooldown=Mathf.Max(0,a.cooldown-.35f);continue;}
+                if(id=="ROYAL_SHIELD_DOME"){if(ally&&!a.Tower)a.shield=Mathf.Max(a.shield,c.Scale(180,level));continue;}
+                if(id=="OPTIC_PRISM"){if(ally&&!a.Building){a.haste=Mathf.Max(a.haste,.55f);a.hp=Mathf.Min(a.maxHp,a.hp+17.5f);}continue;}
+                if(id.Contains("RAGE")){if(ally&&!a.Building)a.haste=Mathf.Max(a.haste,.55f);continue;}
                 if(ally)continue;
                 if(id.Contains("EARTHQUAKE")&&a.Flying)continue;
-                Damage(a,c.Scale(c.baseDamage,level)*factor*(a.Tower ? .35f:1),c.stunDurationSec);
+                if(id=="EPOXY_POISON"||id=="EARTHQUAKE_TRENCH"||id=="THERMAL_SMOKE"||id=="SNOWBALL_FOAM")a.slow=Mathf.Max(a.slow,.65f);
+                if(id=="GOBLIN_CURSE_BUG")a.curse=Mathf.Max(a.curse,.65f);
+                float boost=id=="EARTHQUAKE_TRENCH"&&a.Building?2:1;
+                Damage(a,c.Scale(c.baseDamage,level)*factor*(a.Tower ? .35f:1)*boost,c.stunDurationSec);
                 if(id.Contains("FREEZE"))a.stun=Mathf.Max(a.stun,Mathf.Max(.35f,c.stunDurationSec));
                 if(!a.Building&&(c.knockbackUnits>0||id.Contains("TORNADO"))){
                     Vector2 d=(a.pos-p).normalized*(id.Contains("TORNADO")?-.45f:c.knockbackUnits);
@@ -130,6 +141,7 @@ namespace FiberClash.Native
             if(a.dead)return;float absorb=Mathf.Min(a.shield,Mathf.Max(0,amount));a.shield-=absorb;a.hp-=Mathf.Max(0,amount-absorb);a.hitPulse=.18f;a.stun=Mathf.Max(a.stun,stun);
             if(a.hp>0)return;a.hp=0;a.dead=true;Effect("death",a.pos,a.team,.8f,.65f);
             if(a.Tower){Crowns[1-a.team]+=a.towerKind=="ARLO"?3:1;if(a.towerKind=="ARLO"){Crowns[1-a.team]=3;Winner=1-a.team;}else Crowns[1-a.team]=Mathf.Min(3,Crowns[1-a.team]);return;}
+            if(a.curse>0)Spawn(catalog.ById["UZK_CREW"],1-a.team,a.pos,1,null,1);
             if(a.card.deathSpawnCount>0&&catalog.ById.TryGetValue(a.card.deathSpawnId??"",out var c))Spawn(c,a.team,a.pos,a.level,null,a.card.deathSpawnCount);
             if(a.card.deathExplosionDamage>0)foreach(var enemy in Actors.ToArray())if(!enemy.dead&&enemy.team!=a.team&&Vector2.Distance(a.pos,enemy.pos)<=a.card.deathExplosionRadius)Damage(enemy,a.card.deathExplosionDamage);
             if(a.card.id=="LESHA_PINK_PHANTOM")Effect("pinkDeath",a.pos,a.team,2.1f,1.3f);
@@ -177,7 +189,7 @@ namespace FiberClash.Native
             foreach(var b in Actors)if(!b.dead&&b!=a&&!b.Tower&&b.Flying==a.Flying){
                 Vector2 d=a.pos-b.pos;float len=d.magnitude;if(len>.001f&&len<.48f)repel+=d/len*(.48f-len)*1.5f;
             }
-            Vector2 step=Vector2.ClampMagnitude(dir+repel*.7f,1)*Mathf.Min(a.speed*dt,Vector2.Distance(a.pos,goal));
+            Vector2 step=Vector2.ClampMagnitude(dir+repel*.7f,1)*Mathf.Min(a.speed*dt*(a.haste>0?1.45f:1)*(a.slow>0 ? .65f:1),Vector2.Distance(a.pos,goal));
             var p=a.pos+step;p.x=Mathf.Clamp(p.x,.35f,17.65f);p.y=Mathf.Clamp(p.y,.35f,29.65f);
             if(!a.Flying&&!a.card.canJumpTrench&&p.y>RiverLow&&p.y<RiverHigh&&Mathf.Min(Mathf.Abs(p.x-4.5f),Mathf.Abs(p.x-13.5f))>1.0f)return;
             if(step.sqrMagnitude>.000001f)a.heading=step.normalized;a.pos=p;a.travel+=step.magnitude;
@@ -207,11 +219,12 @@ namespace FiberClash.Native
             for(int i=0;i<2;i++)Energy[i]=Mathf.Min(10,Energy[i]+dt*(Overtime||Remaining<60 ? .72f:.36f));
             Bot(dt);
             foreach(var a in Actors.ToArray()){
-                if(a.dead)continue;a.previous=a.pos;a.attackPulse=Mathf.Max(0,a.attackPulse-dt);a.hitPulse=Mathf.Max(0,a.hitPulse-dt);
+                if(a.dead)continue;a.previous=a.pos;a.haste=Mathf.Max(0,a.haste-dt);a.slow=Mathf.Max(0,a.slow-dt);a.curse=Mathf.Max(0,a.curse-dt);a.attackPulse=Mathf.Max(0,a.attackPulse-dt);a.hitPulse=Mathf.Max(0,a.hitPulse-dt);
+                if(!a.Tower&&a.card.dbmBoostFactor>0)Energy[a.team]=Mathf.Min(10,Energy[a.team]+a.card.dbmBoostFactor*dt);
                 if(!a.Tower&&a.card.lifetimeSec>0){a.life-=dt;if(a.life<=0){Damage(a,a.hp+a.shield+1);continue;}}
                 if(!a.Tower&&a.card.periodicSpawnIntervalSec>0){a.spawnClock-=dt;if(a.spawnClock<=0){a.spawnClock=a.card.periodicSpawnIntervalSec;if(catalog.ById.TryGetValue(a.card.periodicSpawnId??"",out var c)){Spawn(c,a.team,a.pos,a.level,null,a.card.id=="PORTAL_DUO"||a.card.id=="RICK_MORTY"?3:1);Effect("portal",a.pos,a.team,1.1f,.65f);}}}
                 if(a.stun>0){a.stun-=dt;continue;}
-                a.cooldown=Mathf.Max(0,a.cooldown-dt);var target=Target(a);if(target==null){a.windup=0;continue;}
+                a.cooldown=Mathf.Max(0,a.cooldown-dt*(a.haste>0?1.45f:1)*(a.slow>0 ? .70f:1));var target=Target(a);if(target==null){a.windup=0;continue;}
                 Vector2 delta=target.pos-a.pos;float reach=a.range+(target.Building ? .6f:.15f);
                 if(delta.magnitude<=reach){
                     if(delta.sqrMagnitude>.001f)a.heading=delta.normalized;
@@ -223,7 +236,21 @@ namespace FiberClash.Native
                 if(Winner!=-2)break;
             }
             foreach(var f in fields.ToArray()){
-                f.time-=dt;f.tick-=dt;if(f.tick<=0){f.tick=.5f;if(f.card.id=="TRENCH_GRAVEYARD")Spawn(catalog.ById["CRIMP_SKELETONS"],f.team,f.point,f.level,null,1);else ApplySpell(f.card,f.team,f.point,f.level,.5f/Mathf.Max(1,f.card.lifetimeSec));}
+                f.time-=dt;f.tick-=dt;
+                if(f.card.id=="CABLE_DRUM_LOG"||f.card.id=="BARBARIAN_BARREL_VAN"){
+                    f.point.y+=f.card.speedUnitsPerSec*dt*(f.team==0?-1:1);f.point.y=Mathf.Clamp(f.point.y,.3f,29.7f);f.visual.point=f.point;
+                    foreach(var a in Actors.ToArray())if(!a.dead&&!a.Flying&&a.team!=f.team&&Vector2.Distance(a.pos,f.point)<=f.card.splashRadius&&f.hit.Add(a.uid)){
+                        Damage(a,f.card.Scale(f.card.baseDamage,f.level)*(a.Tower ? .35f:1));if(!a.Building)a.pos.y=Mathf.Clamp(a.pos.y+(f.team==0?-1:1)*f.card.knockbackUnits,.35f,29.65f);
+                    }
+                    if(f.time<=0&&f.card.id=="BARBARIAN_BARREL_VAN")Spawn(catalog.ById["SHOVEL_KNIGHT"],f.team,f.point,f.level,null,1);
+                }else if(f.tick<=0){
+                    f.tick=.5f;
+                    if(f.card.id=="TRENCH_GRAVEYARD")Spawn(catalog.ById["UZK_CREW"],f.team,f.point+new Vector2((float)random.NextDouble()-.5f,(float)random.NextDouble()-.5f),f.level,null,1);
+                    else if(f.card.id=="VOID_ATTENUATOR"){
+                        var targets=Actors.Where(a=>!a.dead&&a.team!=f.team&&Vector2.Distance(a.pos,f.point)<=f.card.splashRadius).OrderByDescending(a=>a.hp).ToArray();
+                        if(targets.Length>0)Damage(targets[0],f.card.Scale(f.card.baseDamage,f.level)*.5f/Mathf.Max(1,f.card.lifetimeSec)/Mathf.Max(1,targets.Length)*(targets[0].Tower ? .35f:1),f.card.stunDurationSec);
+                    }else ApplySpell(f.card,f.team,f.point,f.level,.5f/Mathf.Max(1,f.card.lifetimeSec));
+                }
                 if(f.time<=0)fields.Remove(f);
             }
             for(int i=Effects.Count-1;i>=0;i--){Effects[i].age+=dt;if(Effects[i].age>=Effects[i].duration)Effects.RemoveAt(i);}
