@@ -32,7 +32,7 @@ namespace FiberClash.Native
         FCLan lan; Text lanStatus; InputField lanIP; bool lanHello,startingFriendly; int localTeam; float lanLast; readonly Queue<string> remoteMoves=new Queue<string>();
         int secretTaps,secretPage,showcaseIndex; float secretTapTime; string[] showcaseIds={"BRUCE","VADIK_THUNDER_RIDER","ROMA_DEATH_SPLICER","LESHA_PINK_PHANTOM","VADIK_CRIMSON_PANDA","PORTAL_DUO"};
         RectTransform homeBackdrop,homeLogo,homeHero; RawImage homeArt; Texture2D homeGradient; float homeAge; readonly List<RectTransform> homeItems=new List<RectTransform>(); readonly List<CanvasGroup> homeFades=new List<CanvasGroup>(); readonly List<RectTransform> homeSparks=new List<RectTransform>();
-        AudioSource sfx,music; AudioClip introTrack,battleTrack; readonly System.Collections.Generic.List<AudioClip> playlist=new System.Collections.Generic.List<AudioClip>(); int lastTrack=-1; bool combatMusic; float menuVolume,battleVolume,soundVolume; Sprite rounded;AudioClip ping,hit,victory,theme,laserSound,spawnSound,deathSound,weldSound,portalSound;
+        AudioSource sfx,music; AudioClip introTrack,battleTrack; readonly System.Collections.Generic.List<AudioClip> playlist=new System.Collections.Generic.List<AudioClip>(); int lastTrack=-1; bool combatMusic; float menuVolume,battleVolume,soundVolume; Sprite rounded,buttonGradient;AudioClip ping,hit,victory,theme,laserSound,spawnSound,deathSound,weldSound,portalSound;
         Text clock,energy,crowns,tip,emoteText;
         RectTransform introOverlay,introFrame; Text introTitle; RawImage introPortrait; VideoPlayer introVideo; RenderTexture introTexture; float introAge; bool introducing; int introHero=-1; Vector3 introRestPosition; Quaternion introRestRotation; float introRestSize; readonly Dictionary<string,AudioClip> heroVoices=new Dictionary<string,AudioClip>(); readonly HashSet<int> announced=new HashSet<int>(); float voiceCooldown;
         RectTransform energyFill;
@@ -61,7 +61,7 @@ namespace FiberClash.Native
             var c=new GameObject("FiberClash Canvas",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
             c.transform.SetParent(transform,false);canvas=c.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=100;
             var scaler=c.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1080,1920);scaler.matchWidthOrHeight=.5f;
-            rounded=MakeRounded(); safe=CreateRect(c.transform,"Safe Area");SafeArea();
+            rounded=MakeRounded();buttonGradient=MakeRounded(true); safe=CreateRect(c.transform,"Safe Area");SafeArea();
             if(EventSystem.current==null){var ev=new GameObject("FiberClash Input",typeof(EventSystem),typeof(InputSystemUIInputModule));ev.transform.SetParent(transform,false);ev.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();}
             else if(EventSystem.current.GetComponent<InputSystemUIInputModule>()==null){var m=EventSystem.current.gameObject.AddComponent<InputSystemUIInputModule>();m.AssignDefaultActions();}
         }
@@ -73,12 +73,13 @@ namespace FiberClash.Native
             safe.anchorMax=new Vector2((x+w)/Mathf.Max(1,Screen.width),a.yMax/Mathf.Max(1,Screen.height));
             safe.offsetMin=safe.offsetMax=Vector2.zero;
         }
-        Sprite MakeRounded()
+        Sprite MakeRounded(bool shaded=false)
         {
             const int n=64;var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);tex.wrapMode=TextureWrapMode.Clamp;
             var px=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){
                 float dx=Mathf.Max(0,Mathf.Abs(x-31.5f)-19),dy=Mathf.Max(0,Mathf.Abs(y-31.5f)-19);
-                px[y*n+x]=new Color(1,1,1,Mathf.Clamp01(12.5f-Mathf.Sqrt(dx*dx+dy*dy)));
+                float shade=shaded?Mathf.Lerp(.62f,1,y/(float)(n-1)):1;
+                px[y*n+x]=new Color(shade,shade,shade,Mathf.Clamp01(12.5f-Mathf.Sqrt(dx*dx+dy*dy)));
             }tex.SetPixels(px);tex.Apply();return Sprite.Create(tex,new Rect(0,0,n,n),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect,new Vector4(14,14,14,14));
         }
         void FitArt(RawImage art)
@@ -174,7 +175,7 @@ namespace FiberClash.Native
             var border=HomePanel(shell,"Metal rim",primary?new Color(1,.70f,.20f):new Color(.28f,.42f,.66f),0,.05f,1,1);
             var face=HomePanel(border,"Button face",color,.018f,.08f,.982f,.97f);
             var shine=HomePanel(face,"Top highlight",new Color(1,1,1,.19f),.025f,.55f,.975f,.96f);
-            var btn=face.gameObject.AddComponent<Button>();var im=face.GetComponent<Image>();im.raycastTarget=true;btn.targetGraphic=im;
+            var btn=face.gameObject.AddComponent<Button>();var im=face.GetComponent<Image>();im.sprite=buttonGradient;im.raycastTarget=true;btn.targetGraphic=im;
             var colors=btn.colors;colors.highlightedColor=new Color(1.13f,1.13f,1.13f);colors.pressedColor=new Color(.70f,.78f,.90f);btn.colors=colors;
             var label=Label(face,title,primary?60:39,white);Place(label.rectTransform,.035f,subtitle.Length>0?.30f:.04f,.965f,.96f);
             var shadow=label.gameObject.AddComponent<Outline>();shadow.effectColor=new Color(.025f,.02f,.06f,.95f);shadow.effectDistance=new Vector2(2,-3);
@@ -186,12 +187,17 @@ namespace FiberClash.Native
             homeBackdrop=CreateRect(canvas.transform,"Full screen diamond background");homeBackdrop.SetAsFirstSibling();Place(homeBackdrop,0,0,1,1);
             var bg=homeBackdrop.gameObject.AddComponent<RawImage>();bg.texture=HomeGradient();bg.raycastTarget=false;homeAge=0;
         }
+        bool MenuIcon(Transform parent,string key,float l,float b,float rr,float t)
+        {
+            var tex=Resources.Load<Texture2D>("FiberClash/Menu/"+key);if(tex==null)return false;
+            var rect=CreateRect(parent,"Icon "+key);Place(rect,l,b,rr,t);var img=rect.gameObject.AddComponent<RawImage>();img.texture=tex;img.raycastTarget=false;FitArt(img);return true;
+        }
         void ReferenceWallet()
         {
             var top=HomePanel(page,"Resources",new Color(.035f,.075f,.15f),.015f,.935f,.985f,.982f);
-            string[] vals={"♜ "+progress.Data.trophies,"€ "+progress.Data.euros.ToString("N0"),"◆ "+progress.Data.crystals.ToString("N0")};
+            string[] vals={progress.Data.trophies.ToString(),progress.Data.euros.ToString("N0"),progress.Data.crystals.ToString("N0")};string[] keys={"trophy","coin","gem"};string[] fallback={"♜ ","€ ","◆ "};
             Color[] accents={new Color(.20f,.83f,1),gold,new Color(.42f,1,.48f)};
-            for(int i=0;i<3;i++){var tile=HomePanel(top,"Balance",new Color(.06f,.16f,.29f),i/3f+.007f,.07f,(i+1)/3f-.007f,.93f);var label=Label(tile,vals[i],37,accents[i]);var outline=label.gameObject.AddComponent<Outline>();outline.effectColor=Color.black;outline.effectDistance=new Vector2(2,-2);}
+            for(int i=0;i<3;i++){var tile=HomePanel(top,"Balance",new Color(.06f,.16f,.29f),i/3f+.007f,.07f,(i+1)/3f-.007f,.93f);bool has=MenuIcon(tile,keys[i],.01f,.02f,.25f,.98f);var label=Label(tile,(has?"":fallback[i])+vals[i],37,accents[i]);if(has)Place(label.rectTransform,.25f,0,.98f,1);var outline=label.gameObject.AddComponent<Outline>();outline.effectColor=Color.black;outline.effectDistance=new Vector2(2,-2);}
         }
         void ReferenceNav(string active)
         {
@@ -203,7 +209,7 @@ namespace FiberClash.Native
             for(int i=0;i<5;i++){
                 int k=i;bool chosen=active==ids[i];
                 var tile=HomePanel(nav,"Navigation "+ids[i],chosen?new Color(.13f,.52f,.81f):new Color(.18f,.27f,.40f),i*.2f+.002f,.025f,(i+1)*.2f-.002f,.98f);
-                var icon=Label(tile,icons[i],65,chosen?gold:new Color(.65f,.87f,1));Place(icon.rectTransform,0,.33f,1,1);
+                if(!MenuIcon(tile,new[]{"shop","cards","battle","events","friends"}[i],.10f,.30f,.90f,.98f)){var icon=Label(tile,icons[i],65,chosen?gold:new Color(.65f,.87f,1));Place(icon.rectTransform,0,.33f,1,1);}
                 var title=Label(tile,names[i],25,white);Place(title.rectTransform,.02f,0,.98f,.38f);
                 var outline=title.gameObject.AddComponent<Outline>();outline.effectColor=Color.black;outline.effectDistance=new Vector2(1.5f,-1.5f);
                 var im=tile.GetComponent<Image>();im.raycastTarget=true;var btn=tile.gameObject.AddComponent<Button>();btn.targetGraphic=im;btn.onClick.AddListener(()=>{Play(ping);actions[k]();});
@@ -213,7 +219,7 @@ namespace FiberClash.Native
         {
             var outer=HomePanel(page,"Shortcut "+caption,new Color(.035f,.19f,.36f),.018f,bottom,.172f,bottom+.088f);
             var inner=HomePanel(outer,"Rim",color,.06f,.08f,.94f,.95f);
-            var symbol=Label(inner,icon,58,gold);Place(symbol.rectTransform,0,.27f,1,1);
+            string key=icon=="▣"?"cards":icon=="€"?"shop":icon=="★"?"events":"battle";if(!MenuIcon(inner,key,.08f,.27f,.92f,.98f)){var symbol=Label(inner,icon,58,gold);Place(symbol.rectTransform,0,.27f,1,1);}
             var text=Label(inner,caption,20,white);Place(text.rectTransform,.01f,0,.99f,.35f);
             var image=inner.GetComponent<Image>();image.raycastTarget=true;var btn=inner.gameObject.AddComponent<Button>();btn.targetGraphic=image;btn.onClick.AddListener(()=>{Play(ping);action();});
         }
@@ -234,7 +240,7 @@ namespace FiberClash.Native
             var label=Label(face,title,37,white,TextAnchor.MiddleLeft);Place(label.rectTransform,.035f,.53f,.68f,.95f);
             var shadow=label.gameObject.AddComponent<Outline>();shadow.effectColor=Color.black;shadow.effectDistance=new Vector2(2,-2);
             var sub=Label(face,subtitle,28,white,TextAnchor.MiddleLeft);Place(sub.rectTransform,.035f,.09f,.67f,.46f);
-            var right=HomePanel(face,"Ticket stub",new Color(1,1,1,.16f),.70f,0,1,1);Label(right,icon,100,gold);
+            var right=HomePanel(face,"Ticket stub",new Color(1,1,1,.16f),.70f,0,1,1);if(!MenuIcon(right,icon=="♜"?"trophy":icon=="★"?"events":"battle",.10f,.10f,.90f,.90f))Label(right,icon,100,gold);
             var im=face.GetComponent<Image>();im.raycastTarget=true;var btn=face.gameObject.AddComponent<Button>();btn.targetGraphic=im;btn.onClick.AddListener(()=>{Play(ping);action();});
         }
         void ShowLocalEvents()
