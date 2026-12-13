@@ -13,10 +13,10 @@ namespace FiberClash.Native.Editor
     {
         void OnPreprocessTexture()
         {
-            if(!assetPath.Contains("/Resources/HeroCards/")&&!assetPath.Contains("/Resources/FiberClash/Cards/"))return;
+            if(!assetPath.Contains("/Resources/HeroCards/")&&!assetPath.Contains("/Resources/FiberClash/Cards/")&&!assetPath.Contains("/Resources/FiberClash/CustomArt/"))return;
             var t=(TextureImporter)assetImporter;
             t.textureType=TextureImporterType.Default;t.mipmapEnabled=false;t.isReadable=false;
-            t.maxTextureSize=assetPath.Contains("/HeroCards/")?1024:512;
+            t.maxTextureSize=assetPath.Contains("/HeroCards/")||assetPath.Contains("/CustomArt/")?1024:512;
             t.textureCompression=TextureImporterCompression.Compressed;
         }
     }
@@ -61,7 +61,9 @@ namespace FiberClash.Native.Editor
                 duel.Step(.05f);
             }
             Require(duel.Winner!=-2,"Match must terminate");
-            foreach(string k in new[]{"technician","foreman","soldier","dog"}){
+            ValidateFriendly(catalog);
+            foreach(string k in new[]{"technician","foreman","soldier","dog","bruce_custom"}){
+                if(k=="bruce_custom"&&!File.Exists("Assets/Resources/FiberClash/Models/bruce_custom.glb"))continue;
                 string path="Assets/Resources/FiberClash/Models/"+k+".glb";
                 var assets=AssetDatabase.LoadAllAssetsAtPath(path);
                 int clips=assets.OfType<AnimationClip>().Count();
@@ -69,6 +71,30 @@ namespace FiberClash.Native.Editor
                 else Debug.Log(k+": "+clips+" imported animation clips");
             }
             Debug.Log("FiberClash validation passed: 127 cards, all deployment paths, complete simulated match. Device rendering still requires testing.");
+        }
+        static void ValidateFriendly(Catalog catalog)
+        {
+            var a=new Progress(catalog,true);var b=new Progress(catalog,true);
+            var deck=catalog.Data.starterDeck.ToArray();var guest=deck.Reverse().ToArray();
+            foreach(var c in catalog.Data.cards)b.Get(c.id).level=14;
+            var host=new Battle(catalog,a,false,9127,deck,guest);
+            var peer=new Battle(catalog,b,false,9127,deck,guest);
+            for(int tick=0;tick<5000&&host.Winner==-2;tick++){
+                if(tick%20==0)for(int team=0;team<2;team++)for(int slot=0;slot<4;slot++){
+                    var point=new Vector2(slot%2==0?4.5f:13.5f,team==0?21:9);
+                    bool h=host.Deploy(team,slot,point),g=peer.Deploy(team,slot,point);
+                    Require(h==g,"Friendly deployment agreement");
+                    if(h)break;
+                }
+                host.Step(.05f);peer.Step(.05f);
+                Require(host.Winner==peer.Winner&&host.Actors.Count==peer.Actors.Count&&host.Crowns.SequenceEqual(peer.Crowns),"Friendly state agreement");
+                for(int i=0;i<host.Actors.Count;i++){
+                    var x=host.Actors[i];var y=peer.Actors[i];
+                    Require(x.uid==y.uid&&Mathf.Abs(x.hp-y.hp)<.001f&&Vector2.Distance(x.pos,y.pos)<.001f,"Friendly actor agreement");
+                }
+            }
+            Require(host.Winner!=-2,"Friendly match must terminate");
+            Debug.Log("Friendly simulation check passed (same-process; real Wi-Fi devices still need testing).");
         }
         [MenuItem("FiberClash/Prepare Android shaders")]
         public static void EnsureMaterial()
