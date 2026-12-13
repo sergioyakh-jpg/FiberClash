@@ -39,7 +39,7 @@ namespace FiberClash.Native
             RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(.56f,.64f,.75f);
             units=new GameObject("Fighters").transform;units.SetParent(Root.transform);
             fx=new GameObject("VFX").transform;fx.SetParent(Root.transform);
-            foreach(string k in new[]{"technician","foreman","soldier","dog"}){
+            foreach(string k in new[]{"technician","foreman","soldier","dog","hatchback","van","excavator","tree","banner","statue","column"}){
                 models[k]=Resources.Load<GameObject>("FiberClash/Models/"+k);
                 clips[k]=Resources.LoadAll<AnimationClip>("FiberClash/Models/"+k);
             }
@@ -64,7 +64,7 @@ namespace FiberClash.Native
             string key=ColorUtility.ToHtmlStringRGBA(c)+":"+metallic+":"+emission;
             if(materials.TryGetValue(key,out var m))return m;
             var shader=Shader.Find("Universal Render Pipeline/Lit");if(shader==null)shader=Shader.Find("Standard");
-            m=new Material(shader){color=c};if(m.HasProperty("_BaseColor"))m.SetColor("_BaseColor",c);
+            var template=Resources.Load<Material>("FiberClash/BaseLit");m=template!=null?new Material(template):new Material(shader);m.color=c;if(m.HasProperty("_BaseColor"))m.SetColor("_BaseColor",c);
             if(m.HasProperty("_Metallic"))m.SetFloat("_Metallic",metallic);
             if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.27f);
             if(emission>0){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",c*emission);}
@@ -110,10 +110,14 @@ namespace FiberClash.Native
                 if(z%6==0){Box(b,stone,x,.68f,z,.52f,.28f,.52f);Sphere(b,gold,x,.96f,z,.23f,.3f,.23f,1.1f);}
             }
             foreach(float x in new[]{-7.5f,7.5f})foreach(float z in new[]{-13.5f,13.5f}){
+                if(FitModel(b,"tree",1.85f,new Vector3(x,0,z))!=null)continue;
                 Cylinder(b,new Color(.36f,.25f,.15f),x,.4f,z,.25f,.4f,.25f);
                 Sphere(b,new Color(.12f,.36f,.19f),x,1.08f,z,1.35f,1.8f,1.35f);
                 Sphere(b,new Color(.25f,.55f,.29f),x+.16f,1.5f,z,.93f,1.1f,.93f);
             }
+            foreach(float x in new[]{-7.65f,7.65f})foreach(float z in new[]{-9.5f,9.5f})FitModel(b,"banner",1.70f,new Vector3(x,0,z));
+            foreach(float x in new[]{-7.6f,7.6f})foreach(float z in new[]{-3.1f,3.1f})FitModel(b,"column",1.10f,new Vector3(x,0,z));
+            foreach(float z in new[]{-13.8f,13.8f})FitModel(b,"statue",1.45f,new Vector3(0,0,z));
             // Static batch reduces draw calls for the environment.
             StaticBatchingUtility.Combine(b.gameObject);
             preview=Cylinder(Root.transform,blue,0,.1f,0,1.6f,.012f,1.6f);previewMaterial=new Material(Mat(blue,0,.8f));preview.GetComponent<Renderer>().sharedMaterial=previewMaterial;preview.SetActive(false);
@@ -179,6 +183,18 @@ namespace FiberClash.Native
             }
             public void Dispose(){if(graph.IsValid())graph.Destroy();}
         }
+        GameObject FitModel(Transform parent,string key,float height,Vector3 offset)
+        {
+            if(!models.TryGetValue(key,out var prefab)||prefab==null)return null;
+            var holder=Pivot(parent,key,offset);var o=Object.Instantiate(prefab,holder,false);o.name=key+" model";
+            Bounds bounds=new Bounds();bool any=false;
+            foreach(var r in o.GetComponentsInChildren<Renderer>(true)){if(!any){bounds=r.bounds;any=true;}else bounds.Encapsulate(r.bounds);}
+            if(!any||bounds.size.y<.001f){Object.Destroy(holder.gameObject);return null;}
+            var local=holder.InverseTransformPoint(new Vector3(bounds.center.x,bounds.min.y,bounds.center.z));
+            float scale=height/bounds.size.y;o.transform.localScale*=scale;o.transform.localPosition-=local*scale;
+            foreach(var collider in o.GetComponentsInChildren<Collider>())collider.enabled=false;
+            return o;
+        }
         RigMotion Rig(Transform parent,string key,float height,Vector3 offset)
         {
             if(!models.TryGetValue(key,out var prefab)||prefab==null)return null;
@@ -214,7 +230,7 @@ namespace FiberClash.Native
             v.body=Pivot(v.root,"Art",Vector3.zero);Color c=Team(a.team);
             if(a.Tower||a.card.Building){
                 v.kind="tower";bool main=a.Tower&&a.towerKind=="ARLO";float scale=main?1.18f:a.Tower?1:.64f;
-                v.body.localScale=Vector3.one*scale;var p=v.body;
+                v.body.localScale=Vector3.one*scale;v.root.rotation=Quaternion.Euler(0,a.team==0?0:180,0);var p=v.body;
                 Box(p,stone,0,.15f,0,2.05f,.3f,2);Box(p,steel,0,.42f,0,1.86f,.24f,1.83f);
                 Box(p,new Color(.67f,.72f,.70f),0,1.23f,0,1.58f,1.64f,1.52f);
                 foreach(float x in new[]{-.77f,.77f})foreach(float z in new[]{-.72f,.72f})Box(p,stone,x,1.3f,z,.18f,1.75f,.18f);
@@ -237,6 +253,12 @@ namespace FiberClash.Native
                     Box(v.body,new Color(.95f,.14f,.63f),.52f,.93f,.3f,.20f,.18f,.40f,0,.8f);
                 }else if(id.Contains("VAN")||id.Contains("PANDA")||id.Contains("CART")||id.Contains("QUAD")||id.Contains("EXCAVATOR")){
                     v.kind="vehicle";var p=v.body;Color paint=id.Contains("PANDA")?red:id.Contains("EXCAVATOR")?gold:c;
+                    var car=FitModel(p,id.Contains("PANDA")?"hatchback":id.Contains("EXCAVATOR")?"excavator":"van",id.Contains("EXCAVATOR")?1.50f:1.28f,Vector3.zero);
+                    if(car!=null){
+                        v.wheels=car.GetComponentsInChildren<Transform>().Where(t=>t.name.StartsWith("wheel",StringComparison.OrdinalIgnoreCase)).ToArray();
+                        if(id.Contains("EXCAVATOR"))v.turret=car.GetComponentsInChildren<Transform>().FirstOrDefault(t=>t.name=="shovel");
+                        if(id.Contains("PANDA")){foreach(float x in new[]{-.20f,.20f})Box(p,steel,x,1.35f,0,.065f,.07f,1.46f);for(int k=0;k<6;k++)Box(p,steel,0,1.35f,k*.24f-.60f,.46f,.06f,.055f);}
+                    }else{
                     Box(p,dark,0,.31f,0,1.03f,.42f,1.58f);Box(p,paint,0,.64f,.05f,.96f,.53f,1.49f);
                     Box(p,paint,0,1.02f,-.13f,.88f,.47f,.84f);Box(p,new Color(.26f,.65f,.76f),0,1.06f,.30f,.77f,.30f,.045f,.2f);
                     v.wheels=new Transform[4];int i=0;foreach(float x in new[]{-.51f,.51f})foreach(float z in new[]{-.53f,.53f}){
@@ -244,6 +266,7 @@ namespace FiberClash.Native
                     }
                     if(id.Contains("PANDA")){foreach(float x in new[]{-.22f,.22f})Box(p,steel,x,1.30f,0,.06f,.06f,1.38f);for(int k=0;k<6;k++)Box(p,steel,0,1.30f,k*.23f-.57f,.46f,.06f,.05f);}
                     if(id.Contains("EXCAVATOR")){v.turret=Pivot(p,"boom",new Vector3(0,.9f,.40f));Box(v.turret,paint,0,.45f,.15f,.24f,.92f,.23f);Box(v.turret,steel,0,.83f,.42f,.64f,.31f,.5f);}
+                    }
                 }else if(a.Flying){
                     v.kind="drone";Sphere(v.body,c,0,.05f,0,.67f,.35f,.72f);v.rotors=new Transform[4];int i=0;
                     foreach(float x in new[]{-.40f,.40f})foreach(float z in new[]{-.37f,.37f}){
@@ -278,7 +301,7 @@ namespace FiberClash.Native
                 Vector3 p=World(a.pos,fly+jump);v.root.position=Vector3.Lerp(v.root.position,p,1-Mathf.Exp(-dt*20));
                 float travelled=Vector3.Distance(v.root.position,v.last);v.last=v.root.position;
                 bool moving=travelled>.0015f&&!a.Building&&a.stun<=0&&a.windup<=0;
-                if(a.heading.sqrMagnitude>.001f)v.root.rotation=Quaternion.Slerp(v.root.rotation,Quaternion.LookRotation(new Vector3(a.heading.x,0,-a.heading.y)),1-Mathf.Exp(-dt*15));
+                if(!a.Building&&a.heading.sqrMagnitude>.001f)v.root.rotation=Quaternion.Slerp(v.root.rotation,Quaternion.LookRotation(new Vector3(a.heading.x,0,-a.heading.y)),1-Mathf.Exp(-dt*15));
                 bool attack=a.attackPulse>0,weld=!a.Tower&&a.card.id=="ROMA_DEATH_SPLICER"&&(a.windup>0||attack);
                 string pose=weld?"sit":attack?(a.range>2?"holding-right-shoot":"attack-melee-right"):moving?"walk":"idle";
                 float speed=a.stun>0?0:1;
@@ -291,7 +314,10 @@ namespace FiberClash.Native
                 if(v.arms!=null)for(int i=0;i<v.arms.Length;i++)v.arms[i].localRotation=Quaternion.Euler(attack?-65: moving?Mathf.Sin(v.movePhase+i*Mathf.PI)*-25:0,0,0);
                 if(v.wheels!=null)foreach(var wheel in v.wheels)wheel.Rotate(Vector3.right,travelled*220,Space.Self);
                 if(v.rotors!=null)foreach(var rotor in v.rotors)rotor.Rotate(Vector3.up,dt*2000,Space.Self);
-                if(v.turret!=null)v.turret.localRotation=Quaternion.Euler(attack?-14:0,0,0);
+                if(v.turret!=null){
+                    if(a.Building&&a.heading.sqrMagnitude>.001f)v.turret.rotation=Quaternion.Slerp(v.turret.rotation,Quaternion.LookRotation(new Vector3(a.heading.x,0,-a.heading.y))*Quaternion.Euler(attack?-9:0,0,0),1-Mathf.Exp(-dt*15));
+                    else if(v.kind=="vehicle"&&v.turret.name=="boom")v.turret.localRotation=Quaternion.Euler(attack?-14:0,0,0);
+                }
             }
             foreach(var id in views.Keys.ToArray())if(!live.Contains(id)){
                 var v=views[id];v.deathAge+=dt;v.rig?.Tick("die",1,dt);v.second?.Tick("die",1,dt);
@@ -313,7 +339,7 @@ namespace FiberClash.Native
                 }
                 var line2=o.GetComponent<LineRenderer>();float t=Mathf.Clamp01(e.age/e.duration);
                 if(line2!=null){line2.widthMultiplier=Mathf.Max(.05f,1-t);}
-                else {float s=Mathf.Max(.12f,e.radius*2*Mathf.Sin(Mathf.PI*Mathf.Clamp(t,.04f,.98f)));o.transform.localScale=new Vector3(s,e.kind=="pinkDeath"?s*.55f:.12f,s);}
+                else {float s=Mathf.Max(.12f,e.radius*2*Mathf.Sin(Mathf.PI*Mathf.Clamp(t,.04f,.98f)));o.transform.position=World(e.point,.18f);o.transform.localScale=new Vector3(s,e.kind=="pinkDeath"?s*.55f:.12f,s);}
             }
             foreach(var e in effects.Keys.ToArray())if(!active.Contains(e)){Object.Destroy(effects[e]);effects.Remove(e);}
         }
