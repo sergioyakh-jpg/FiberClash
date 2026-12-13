@@ -28,7 +28,7 @@ namespace FiberClash.Native
         }
         Catalog catalog;Progress progress;ArenaView arena;Battle battle;
         Canvas canvas;RectTransform safe,page,board,healthLayer;Font font;
-        AudioSource sfx,music;AudioClip ping,hit,victory,theme;
+        AudioSource sfx,music;AudioClip ping,hit,victory,theme,laserSound,spawnSound,deathSound,weldSound,portalSound;
         Text clock,energy,crowns,tip,emoteText;
         RectTransform energyFill;
         readonly Text[] cardNames=new Text[4],cardCosts=new Text[4];
@@ -303,7 +303,7 @@ namespace FiberClash.Native
             float dt=Mathf.Min(.15f,Time.deltaTime);accumulator+=dt;
             while(accumulator>=.05f&&battle.Winner==-2){battle.Step(.05f);accumulator-=.05f;}
             UpdateViewport();arena.Sync(battle,dt);UpdateHud();Health();
-            foreach(var e in battle.Effects)if(audible.Add(e)&&(e.kind=="hit"||e.kind=="impact"||e.kind=="weld"||e.kind=="laser"))Play(hit,.20f);
+            foreach(var e in battle.Effects)if(audible.Add(e)){switch(e.kind){case "hit": case "impact": Play(hit,.25f);break;case "laser":Play(laserSound,.28f);break;case "weld":Play(weldSound,.35f);break;case "spawn":Play(spawnSound,.30f);break;case "death":Play(deathSound,.32f);break;case "portal":Play(portalSound,.35f);break;default:Play(portalSound,.15f);break;}}
             audible.RemoveWhere(e=>!battle.Effects.Contains(e));
             if(battle.Winner!=-2)Result();
         }
@@ -313,15 +313,35 @@ namespace FiberClash.Native
         void CreateAudio()
         {
             sfx=gameObject.AddComponent<AudioSource>();sfx.playOnAwake=false;music=gameObject.AddComponent<AudioSource>();music.playOnAwake=false;
-            ping=Tone("UI",.12f,620,930);hit=Tone("Impact",.14f,160,52);victory=Tone("Win",.65f,440,880);
-            int rate=22050,n=rate*8;var wave=new float[n];float[] notes={110,130.81f,164.81f,146.83f};
-            for(int i=0;i<n;i++){float t=i/(float)rate,beat=t*2,env=Mathf.Exp(-7*(beat-Mathf.Floor(beat))),f=notes[(int)(t/2)%notes.Length];
-                wave[i]=.12f*Mathf.Sin(2*Mathf.PI*f*t)*env+.035f*Mathf.Sin(2*Mathf.PI*f*3*t)+.06f*Mathf.Sin(2*Mathf.PI*50*t)*Mathf.Exp(-18*(beat-Mathf.Floor(beat)));
+            ping=Tone("UI glass",.14f,740,1240);hit=Tone("Heavy impact",.24f,125,38,.65f);victory=Tone("Victory fanfare",1.3f,330,880);
+            laserSound=Tone("Optical laser",.22f,1900,240);spawnSound=Tone("Deployment",.34f,180,660,.12f);
+            deathSound=Tone("Collapse",.48f,110,28,.8f);weldSound=Tone("Fusion arc",.45f,850,430,.65f);portalSound=Tone("Portal",.52f,260,1250,.2f);
+            const int rate=24000; const float beat=.5f; int n=rate*32;var wave=new float[n*2];var rng=new System.Random(182);
+            int[] roots={45,41,48,43};int[] melody={0,7,12,7,3,7,10,7};float tau=2*Mathf.PI;
+            for(int i=0;i<n;i++){
+                float t=i/(float)rate,beats=t/beat,b=beats%1,half=(beats*2)%1,sec=b*beat;
+                int bar=(int)(beats/4),root=roots[bar%4];float f=440*Mathf.Pow(2,(root-69)/12f);
+                float noise=(float)(rng.NextDouble()*2-1);
+                float kick=.32f*Mathf.Sin(tau*(48*sec+4*(1-Mathf.Exp(-sec*45))))*Mathf.Exp(-sec*13);
+                float hat=.045f*noise*Mathf.Exp(-half*17);float snare=((int)beats%2==1?.09f:0)*noise*Mathf.Exp(-b*12);
+                float duck=.3f+.7f*Mathf.Min(1,b*5);
+                float bass=.13f*duck*(Mathf.Sin(tau*f*t)+.25f*Mathf.Sin(tau*f*2*t))*Mathf.Exp(-half*2);
+                int step=(int)(beats*2)%8;float lead=440*Mathf.Pow(2,(root+12+melody[step]-69)/12f);
+                float env=Mathf.Min(1,half*25)*Mathf.Exp(-half*4);
+                float arp=.075f*env*(Mathf.Sin(tau*lead*half*beat/2)+.32f*Mathf.Sin(tau*lead*2*half*beat/2));
+                float pad=.018f*(Mathf.Sin(tau*f*t)+Mathf.Sin(tau*f*1.498307f*t)+Mathf.Sin(tau*f*2*t));
+                float edge=Mathf.Min(1,Mathf.Min(t,32-t)*20);
+                wave[i*2]=Mathf.Clamp((kick+hat+snare+bass+arp+pad)*edge,-.85f,.85f);
+                wave[i*2+1]=Mathf.Clamp((kick+hat*.8f+snare+bass+arp*.78f+pad)*edge,-.85f,.85f);
             }
-            theme=AudioClip.Create("Original Fiber pulse",n,1,rate,false);theme.SetData(wave,0);music.clip=theme;music.loop=true;music.volume=.28f;music.mute=!progress.Data.music;music.Play();
+            theme=AudioClip.Create("Fiber Clash - Neon Arena",n,2,rate,false);theme.SetData(wave,0);music.clip=theme;music.loop=true;music.volume=.48f;music.mute=!progress.Data.music;music.Play();
         }
-        AudioClip Tone(string name,float length,float f0,float f1)
-        {int rate=22050,n=Mathf.CeilToInt(rate*length);var data=new float[n];float phase=0;for(int i=0;i<n;i++){float t=i/(float)n;phase+=Mathf.Lerp(f0,f1,t)*6.283185f/rate;data[i]=Mathf.Sin(phase)*.36f*Mathf.Pow(1-t,2);}var c=AudioClip.Create(name,n,1,rate,false);c.SetData(data,0);return c;}
+        AudioClip Tone(string name,float length,float f0,float f1,float grit=0)
+        {
+            int rate=24000,n=Mathf.CeilToInt(rate*length);var data=new float[n];float phase=0;var rng=new System.Random(42);
+            for(int i=0;i<n;i++){float t=i/(float)n;phase+=Mathf.Lerp(f0,f1,t)*6.283185f/rate;float env=Mathf.Min(1,t*80)*Mathf.Pow(1-t,2);data[i]=env*(.35f*Mathf.Sin(phase)+.10f*Mathf.Sin(phase*2)+grit*.32f*(float)(rng.NextDouble()*2-1));}
+            var c=AudioClip.Create(name,n,1,rate,false);c.SetData(data,0);return c;
+        }
         void Play(AudioClip clip,float volume=.6f){if(progress!=null&&progress.Data.sound&&sfx!=null&&clip!=null)sfx.PlayOneShot(clip,volume);}
     }
 }
