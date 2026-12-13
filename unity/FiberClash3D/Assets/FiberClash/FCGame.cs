@@ -29,6 +29,7 @@ namespace FiberClash.Native
         }
         Catalog catalog;Progress progress;ArenaView arena;Battle battle;
         Canvas canvas;RectTransform safe,page,board,healthLayer;Font font;
+        FCLan lan; Text lanStatus; InputField lanIP; bool lanHello,startingFriendly; int localTeam; float lanLast; readonly Queue<string> remoteMoves=new Queue<string>();
         int secretTaps,secretPage,showcaseIndex; float secretTapTime; string[] showcaseIds={"BRUCE","VADIK_THUNDER_RIDER","ROMA_DEATH_SPLICER","LESHA_PINK_PHANTOM","PORTAL_DUO"};
         RectTransform homeBackdrop,homeLogo,homeHero; RawImage homeArt; Texture2D homeGradient; float homeAge; readonly List<RectTransform> homeItems=new List<RectTransform>(); readonly List<CanvasGroup> homeFades=new List<CanvasGroup>(); readonly List<RectTransform> homeSparks=new List<RectTransform>();
         AudioSource sfx,music; AudioClip introTrack,battleTrack; readonly System.Collections.Generic.List<AudioClip> playlist=new System.Collections.Generic.List<AudioClip>(); int lastTrack=-1; bool combatMusic; float menuVolume,battleVolume,soundVolume; Sprite rounded;AudioClip ping,hit,victory,theme,laserSound,spawnSound,deathSound,weldSound,portalSound;
@@ -137,7 +138,7 @@ namespace FiberClash.Native
             page=Panel(safe,name,color);page.GetComponent<Image>().raycastTarget=false;
             Canvas.ForceUpdateCanvases();var corners=new Vector3[4];safe.GetWorldCorners(corners);var lo=RectTransformUtility.WorldToScreenPoint(null,corners[0]);var hi=RectTransformUtility.WorldToScreenPoint(null,corners[2]);arena.SetViewport(Rect.MinMaxRect(lo.x/Screen.width,lo.y/Screen.height,hi.x/Screen.width,hi.y/Screen.height));arena.HidePreview();Track(name=="Battle");
         }
-        void StopBattle(){EndBattleIntro();announced.Clear();battle=null;paused=false;finished=false;selected=-1;arena.Clear();bars.Clear();audible.Clear();}
+        void StopBattle(){if(!startingFriendly){CloseLan();localTeam=0;}EndBattleIntro();announced.Clear();battle=null;paused=false;finished=false;selected=-1;arena.Clear();bars.Clear();audible.Clear();}
         void Header(string title)
         {
             var top=Panel(page,"Header",navy,0,.91f,1,1);
@@ -209,7 +210,72 @@ namespace FiberClash.Native
             HomeButton(T("РЕЖИМЫ","MODALITÀ"),"",purple,.755f,.045f,.985f,.135f,ShowFriendly);
             var secret=Button(page,"FIBER CLASH  •  "+catalog.Data.cards.Length+" "+T("КАРТ","CARTE"),new Color(.07f,.06f,.16f),()=>{if(Time.unscaledTime-secretTapTime>2.5f)secretTaps=0;secretTapTime=Time.unscaledTime;if(++secretTaps>=5){secretTaps=0;ShowSecret();}},.1f,0,.9f,.04f,19);
         }
-        void ShowFriendly(){StopBattle();SetPage("Friendly",navy);Header(T("ДРУЖЕСКИЙ БОЙ","AMICHEVOLE"));Label(page,T("Локальная сеть","Rete locale"),42,white);}
+        void ShowFriendly()
+        {
+            StopBattle();SetPage("Friendly",navy);Header(T("ДРУЖЕСКИЙ БОЙ","AMICHEVOLE"));
+            var box=HomePanel(page,"LAN room",panel,.06f,.61f,.94f,.83f);
+            var info=Label(box,T("Два устройства в одной Wi-Fi сети.\nУровень карт: 11 • Без трофеев","Due dispositivi sulla stessa rete Wi-Fi.\nCarte livello 11 • Nessun trofeo"),33,white);Place(info.rectTransform,.04f,.05f,.96f,.95f);
+            Button(page,T("СОЗДАТЬ КОМНАТУ","CREA STANZA"),blue,()=>BeginLan(true),.08f,.50f,.92f,.59f,39);
+            var field=HomePanel(page,"Host IP",new Color(.14f,.22f,.33f),.08f,.39f,.92f,.48f);field.GetComponent<Image>().raycastTarget=true;
+            lanIP=field.gameObject.AddComponent<InputField>();var entered=Label(field,"",36,white);Place(entered.rectTransform,.03f,0,.97f,1);var placeholder=Label(field,"192.168.1.10",36,new Color(.55f,.65f,.77f));Place(placeholder.rectTransform,.03f,0,.97f,1);
+            entered.resizeTextForBestFit=false;lanIP.textComponent=entered;lanIP.placeholder=placeholder;lanIP.characterLimit=15;lanIP.text=PlayerPrefs.GetString("FC.FriendIP","");
+            Button(page,T("ПОДКЛЮЧИТЬСЯ","CONNETTI"),purple,()=>BeginLan(false),.08f,.28f,.92f,.37f,38);
+            lanStatus=Label(page,T("Введите IP устройства друга","Inserisci IP del dispositivo amico"),30,gold);Place(lanStatus.rectTransform,.06f,.14f,.94f,.26f);
+            Button(page,T("НАЗАД","INDIETRO"),panel,ShowHome,.12f,.045f,.88f,.12f);
+        }
+        void CloseLan()
+        {
+            lan?.Dispose();lan=null;lanHello=false;remoteMoves.Clear();
+        }
+        void BeginLan(bool host)
+        {
+            string ip=lanIP!=null?lanIP.text.Trim():"";CloseLan();lan=new FCLan();lanLast=Time.unscaledTime;
+            try{
+                if(host){lan.Listen();lanStatus.text=T("Ожидание друга. IP: ","Attesa amico. IP: ")+FCLan.Address()+": "+FCLan.Port;}
+                else{PlayerPrefs.SetString("FC.FriendIP",ip);PlayerPrefs.Save();lan.Connect(ip);lanStatus.text=T("Подключение…","Connessione…");}
+            }catch(Exception e){lanStatus.text=e.Message;CloseLan();}
+        }
+        string[] ParseDeck(string text)
+        {
+            var ids=text.Split(',');return ids.Length==8&&ids.Distinct().Count()==8&&ids.All(id=>catalog.ById.ContainsKey(id))?ids:null;
+        }
+        void StartFriendly(string[] host,string[] guest,int seed)
+        {
+            startingFriendly=true;localTeam=lan.Host?0:1;
+            try{StartBattle(false,host,guest,seed);}finally{startingFriendly=false;}
+        }
+        void NetworkLost(string error)
+        {
+            bool inMatch=battle!=null&&battle.Friendly;CloseLan();
+            if(inMatch){ShowHome();Toast(T("Соединение прервано: ","Connessione interrotta: ")+error);}
+            else if(lanStatus!=null)lanStatus.text=error;
+        }
+        void PollLan()
+        {
+            if(lan==null)return;lan.Poll();
+            if(lan.Error!=null){if(finished){CloseLan();return;}NetworkLost(lan.Error);return;}
+            if(!lan.Connected){if(!lan.Host&&Time.unscaledTime-lanLast>20)NetworkLost("Connection timeout");return;}
+            if(!lanHello){lanHello=true;lanLast=Time.unscaledTime;if(!lan.Host)lan.Send("HELLO|1|"+string.Join(",",progress.Data.deck));}
+            while(lan!=null&&lan.Take(out var msg)){
+                lanLast=Time.unscaledTime;var p=msg.Split('|');
+                if(p[0]=="HELLO"&&lan.Host&&battle==null&&p.Length==3&&p[1]=="1"){
+                    var guest=ParseDeck(p[2]);var host=progress.Data.deck.ToArray();if(guest==null){NetworkLost("Invalid deck");return;}
+                    int seed=Environment.TickCount;lan.Send("START|"+seed+"|"+string.Join(",",host)+"|"+string.Join(",",guest));StartFriendly(host,guest,seed);
+                }else if(p[0]=="START"&&!lan.Host&&battle==null&&p.Length==4&&int.TryParse(p[1],out int seed)){
+                    var host=ParseDeck(p[2]);var guest=ParseDeck(p[3]);if(host==null||guest==null){NetworkLost("Invalid deck");return;}StartFriendly(host,guest,seed);
+                }else if(battle!=null&&battle.Friendly&&!finished){
+                    if(p[0]=="MOVE"&&lan.Host&&p.Length==4){if(remoteMoves.Count<32)remoteMoves.Enqueue(msg);}
+                    else if(p[0]=="PLAY"&&!lan.Host&&p.Length==5&&int.TryParse(p[1],out int team)&&team>=0&&team<=1&&int.TryParse(p[2],out int slot)&&int.TryParse(p[3],out int x)&&int.TryParse(p[4],out int y))battle.Deploy(team,slot,new Vector2(x/100f,y/100f));
+                    else if(p[0]=="TICK"&&!lan.Host){battle.Step(.05f);if(Mathf.FloorToInt(battle.Elapsed*20)%40==0)lan.Send("PING");}
+                }
+            }
+            if(lan!=null&&Time.unscaledTime-lanLast>20&&!finished&&(!lan.Host||battle!=null))NetworkLost("Connection timeout");
+        }
+        bool LanDeploy(int team,int slot,int x,int y)
+        {
+            if(!battle.Deploy(team,slot,new Vector2(x/100f,y/100f)))return false;
+            lan.Send("PLAY|"+team+"|"+slot+"|"+x+"|"+y);return true;
+        }
         void ShowSecret()
         {
             StopBattle();SetPage("Local test tools",navy);Header(T("СЕКРЕТНОЕ МЕНЮ","MENU SEGRETO"));
@@ -330,9 +396,10 @@ namespace FiberClash.Native
             var p=Panel(safe,"Toast",new Color(.10f,.14f,.22f,.98f),.08f,.45f,.92f,.54f,6);
             Label(p,message,33,white);Destroy(p.gameObject,2);
         }
-        void StartBattle(bool campaign)
+        void StartBattle(bool campaign,string[] hostDeck=null,string[] guestDeck=null,int seed=0)
         {
-            StopBattle();SetPage("Battle",Color.clear);battle=new Battle(catalog,progress,campaign,Environment.TickCount);
+            StopBattle();SetPage("Battle",Color.clear);battle=new Battle(catalog,progress,campaign,hostDeck!=null?seed:Environment.TickCount,hostDeck,guestDeck);
+            arena.Camera.transform.position=new Vector3(0,35,localTeam==0?-24:24);arena.Camera.transform.LookAt(Vector3.zero);
             accumulator=0;finished=false;paused=false;selected=-1;
             var top=Panel(page,"HUD",navy,0,.87f,1,1);
             clock=Label(top,"03:00",50,white);Place(clock.rectTransform,.32f,.43f,.68f,.95f);
@@ -358,7 +425,7 @@ namespace FiberClash.Native
             energyFill=Panel(back,"Energy",purple);energyFill.GetComponent<Image>().raycastTarget=false;
             for(int i=1;i<10;i++){var tick=Panel(back,"Energy divider",new Color(.035f,.025f,.10f,.7f),i/10f-.002f,0,i/10f+.002f,1);tick.GetComponent<Image>().raycastTarget=false;} energy=Label(back,"5 / 10 dBm",32,white);
             emoteText=Label(page,"",42,gold);Place(emoteText.rectTransform,.1f,.76f,.9f,.865f);
-            Canvas.ForceUpdateCanvases();UpdateViewport();arena.Sync(battle,.016f);UpdateHud();BeginBattleIntro();
+            Canvas.ForceUpdateCanvases();UpdateViewport();arena.Sync(battle,.016f);UpdateHud();if(!battle.Friendly)BeginBattleIntro();
         }
         void BeginBattleIntro()
         {
@@ -397,7 +464,7 @@ namespace FiberClash.Native
             introPortrait.transform.parent.gameObject.SetActive(true);
             int index=Mathf.FloorToInt((introAge-2.2f)/.8f);
             if(index>=4){EndBattleIntro();return;}
-            if(index!=introHero){introHero=index;string id=battle.Hand[0][index];introPortrait.texture=catalog.Art(id);FitArt(introPortrait);introTitle.text=catalog.ById[id].Title(progress.Data.italian);PlayHeroVoice(id,"intro");}
+            if(index!=introHero){introHero=index;string id=battle.Hand[localTeam][index];introPortrait.texture=catalog.Art(id);FitArt(introPortrait);introTitle.text=catalog.ById[id].Title(progress.Data.italian);PlayHeroVoice(id,"intro");}
             introPortrait.rectTransform.localScale=Vector3.one*Mathf.Lerp(.96f,1.04f,Mathf.Repeat((introAge-2.2f)/.8f,1));
         }
         void EndBattleIntro()
@@ -419,12 +486,15 @@ namespace FiberClash.Native
         void PreviewAt(Vector2 p)
         {
             if(introducing||battle==null||selected<0||board==null||paused||!RectTransformUtility.RectangleContainsScreenPoint(board,p,null)){arena.HidePreview();return;}
-            var c=catalog.ById[battle.Hand[0][selected]];var point=arena.BoardPoint(p);arena.Preview(point,battle.CanDeploy(0,selected,point),c.Spell?Mathf.Max(.55f,c.splashRadius):.65f);
+            var c=catalog.ById[battle.Hand[localTeam][selected]];var point=arena.BoardPoint(p);arena.Preview(point,battle.CanDeploy(localTeam,selected,point),c.Spell?Mathf.Max(.55f,c.splashRadius):.65f);
         }
         void DeployAt(Vector2 p)
         {
             arena.HidePreview();if(battle==null||selected<0||paused||finished||board==null||!RectTransformUtility.RectangleContainsScreenPoint(board,p,null))return;
-            if(battle.Deploy(0,selected,arena.BoardPoint(p))){selected=-1;Play(ping);UpdateHud();}
+            var point=arena.BoardPoint(p);bool ok;
+            if(battle.Friendly){if(lan==null||!battle.CanDeploy(localTeam,selected,point))return;int x=Mathf.RoundToInt(point.x*100),y=Mathf.RoundToInt(point.y*100);if(lan.Host)ok=LanDeploy(0,selected,x,y);else{lan.Send("MOVE|"+selected+"|"+x+"|"+y);ok=true;}}
+            else ok=battle.Deploy(0,selected,point);
+            if(ok){selected=-1;Play(ping);UpdateHud();}
             else {tip.text=T("Недостаточно dBm или нельзя здесь","dBm insufficienti o zona non valida");}
         }
         void UpdateViewport()
@@ -436,15 +506,15 @@ namespace FiberClash.Native
         void UpdateHud()
         {
             if(battle==null||clock==null)return;int sec=Mathf.Max(0,Mathf.CeilToInt(battle.Remaining));clock.text=(battle.Overtime?"OT ":"")+(sec/60).ToString("00")+":"+(sec%60).ToString("00");
-            crowns.text=battle.Crowns[0]+"  :  "+battle.Crowns[1];
-            energy.text=battle.Energy[0].ToString("0.0")+" / 10 dBm";energyFill.anchorMax=new Vector2(battle.Energy[0]/10,1);
+            crowns.text=battle.Crowns[localTeam]+"  :  "+battle.Crowns[1-localTeam];
+            energy.text=battle.Energy[localTeam].ToString("0.0")+" / 10 dBm";energyFill.anchorMax=new Vector2(battle.Energy[localTeam]/10,1);
             for(int i=0;i<4;i++){
-                string id=battle.Hand[0][i];var c=catalog.ById[id];
+                string id=battle.Hand[localTeam][i];var c=catalog.ById[id];
                 if(displayed[i]!=id){displayed[i]=id;cardNames[i].text=c.shortName;cardCosts[i].text=c.costDbm.ToString();cardArt[i].texture=catalog.Art(id);FitArt(cardArt[i]);}
-                cardFrames[i].color=selected==i?blue:Rarity(c);cardArt[i].color=battle.Energy[0]>=c.costDbm?white:new Color(.47f,.49f,.54f);
+                cardFrames[i].color=selected==i?blue:Rarity(c);cardArt[i].color=battle.Energy[localTeam]>=c.costDbm?white:new Color(.47f,.49f,.54f);
             }
-            if(selected>=0)tip.text=catalog.ById[battle.Hand[0][selected]].Title(progress.Data.italian);
-            else tip.text=T("Следующая: ","Prossima: ")+catalog.ById[battle.NextCard(0)].shortName;
+            if(selected>=0)tip.text=catalog.ById[battle.Hand[localTeam][selected]].Title(progress.Data.italian);
+            else tip.text=T("Следующая: ","Prossima: ")+catalog.ById[battle.NextCard(localTeam)].shortName;
         }
         void Health()
         {
@@ -453,7 +523,7 @@ namespace FiberClash.Native
                 if(a.dead)continue;live.Add(a.uid);if(!bars.TryGetValue(a.uid,out var bar)){
                     var r=CreateRect(healthLayer,"HP");r.anchorMin=r.anchorMax=new Vector2(.5f,.5f);r.pivot=new Vector2(.5f,.5f);r.sizeDelta=new Vector2(a.Tower?110:52,a.Tower?26:8);
                     var bg=r.gameObject.AddComponent<Image>();bg.color=navy;bg.raycastTarget=false;
-                    var fill=Panel(r,"HP fill",a.team==0?blue:new Color(.96f,.20f,.24f));fill.GetComponent<Image>().raycastTarget=false;
+                    var fill=Panel(r,"HP fill",a.team==localTeam?blue:new Color(.96f,.20f,.24f));fill.GetComponent<Image>().raycastTarget=false;
                     var txt=a.Tower?Label(r,a.towerKind,19,white):null;bar=new Bar{root=r,fill=fill,label=txt};bars.Add(a.uid,bar);
                 }
                 var pos=arena.Camera.WorldToScreenPoint(ArenaView.World(a.pos,a.Tower?(a.towerKind=="ARLO"?4:3):a.Flying?1.8f:a.card.id=="BRUCE"?1.05f:1.9f));
@@ -465,7 +535,7 @@ namespace FiberClash.Native
         }
         void TogglePause()
         {
-            if(introducing||paused||finished||battle==null)return;paused=true;
+            if(introducing||paused||finished||battle==null)return;if(battle.Friendly){ShowHome();return;}paused=true;
             var modal=Panel(page,"Pause",new Color(0,0,0,.85f));var p=Panel(modal,"Panel",panel,.08f,.36f,.92f,.65f);
             Label(p,T("ПАУЗА","PAUSA"),48,white);
             Button(p,T("ПРОДОЛЖИТЬ","CONTINUA"),blue,()=>{paused=false;Destroy(modal.gameObject);},.10f,.34f,.90f,.58f,32);
@@ -481,20 +551,20 @@ namespace FiberClash.Native
         }
         void Result()
         {
-            if(finished)return;finished=true;paused=true;progress.Finish(battle.Winner,battle.Campaign);
-            var modal=Panel(page,"Result",new Color(.015f,.04f,.09f,.95f));var title=Label(modal,battle.Winner==0?T("ПОБЕДА!","VITTORIA!"):battle.Winner==1?T("ПОРАЖЕНИЕ","SCONFITTA"):T("НИЧЬЯ","PAREGGIO"),70,gold);Place(title.rectTransform,.05f,.68f,.95f,.88f);
-            var result=Label(modal,battle.Crowns[0]+" : "+battle.Crowns[1]+"\n"+(battle.Winner==0?"+180 €  +3 ◆  +25 ♜":battle.Winner==1?"+45 €":"+80 €"),48,white);Place(result.rectTransform,.05f,.43f,.95f,.68f);
-            bool campaign=battle.Campaign;Button(modal,T("ЕЩЁ БОЙ","RIGIOCA"),blue,()=>StartBattle(campaign),.10f,.29f,.90f,.41f,40);Button(modal,T("ГЛАВНАЯ","HOME"),panel,ShowHome,.10f,.16f,.90f,.28f,40);
-            if(battle.Winner==0)Play(victory);
+            if(finished)return;finished=true;paused=true;if(!battle.Friendly)progress.Finish(battle.Winner,battle.Campaign);
+            var modal=Panel(page,"Result",new Color(.015f,.04f,.09f,.95f));var title=Label(modal,battle.Winner==localTeam?T("ПОБЕДА!","VITTORIA!"):battle.Winner==1-localTeam?T("ПОРАЖЕНИЕ","SCONFITTA"):T("НИЧЬЯ","PAREGGIO"),70,gold);Place(title.rectTransform,.05f,.68f,.95f,.88f);
+            var result=Label(modal,battle.Crowns[localTeam]+" : "+battle.Crowns[1-localTeam]+"\n"+(battle.Friendly?T("Дружеский бой • без наград","Amichevole • nessun premio"):battle.Winner==0?"+180 €  +3 ◆  +25 ♜":battle.Winner==1?"+45 €":"+80 €"),48,white);Place(result.rectTransform,.05f,.43f,.95f,.68f);
+            bool campaign=battle.Campaign;Button(modal,T("ЕЩЁ БОЙ","RIGIOCA"),blue,()=>{if(battle.Friendly)ShowFriendly();else StartBattle(campaign);},.10f,.29f,.90f,.41f,40);Button(modal,T("ГЛАВНАЯ","HOME"),panel,ShowHome,.10f,.16f,.90f,.28f,40);
+            if(battle.Winner==localTeam)Play(victory);
         }
         void Update()
         {
-            SafeArea();if(screen=="Home")TickHome(Time.unscaledDeltaTime);if(combatMusic&&music!=null&&!music.isPlaying)NextBattleTrack();if(battle==null)return;
+            SafeArea();PollLan();if(screen=="Home")TickHome(Time.unscaledDeltaTime);if(combatMusic&&music!=null&&!music.isPlaying)NextBattleTrack();if(battle==null)return;
             voiceCooldown=Mathf.Max(0,voiceCooldown-Time.unscaledDeltaTime);if(introducing){TickBattleIntro(Time.unscaledDeltaTime);return;}
             if(emoteTime>0){emoteTime-=Time.unscaledDeltaTime;if(emoteTime<=0&&emoteText!=null)emoteText.text="";}
             if(paused||finished)return;
             float dt=Mathf.Min(.15f,Time.deltaTime);accumulator+=dt;
-            while(accumulator>=.05f&&battle.Winner==-2){battle.Step(.05f);accumulator-=.05f;}
+            while(accumulator>=.05f&&battle.Winner==-2){if(!battle.Friendly)battle.Step(.05f);else if(lan!=null&&lan.Host){while(remoteMoves.Count>0){var p=remoteMoves.Dequeue().Split('|');if(int.TryParse(p[1],out int slot)&&int.TryParse(p[2],out int x)&&int.TryParse(p[3],out int y))LanDeploy(1,slot,x,y);}battle.Step(.05f);lan.Send("TICK");}accumulator-=.05f;}
             UpdateViewport();arena.Sync(battle,dt);UpdateHud();Health();
             foreach(var actor in battle.Actors)if(!actor.Tower&&actor.team==0&&announced.Add(actor.uid))PlayHeroVoice(actor.card.id,"spawn");
             foreach(var e in battle.Effects)if(audible.Add(e)){switch(e.kind){case "combo":Play(portalSound,.42f);if(e.source!=null&&!e.source.Tower)PlayHeroVoice(e.source.card.id,"combo");break;case "hit": case "impact": Play(hit,.25f);break;case "laser":Play(laserSound,.28f);break;case "weld":Play(weldSound,.35f);break;case "spawn":Play(spawnSound,.30f);break;case "death":Play(deathSound,.32f);break;case "portal":Play(portalSound,.35f);break;default:Play(portalSound,.15f);break;}}
@@ -502,8 +572,8 @@ namespace FiberClash.Native
             if(battle.Winner!=-2)Result();
         }
         void LateUpdate(){if(board!=null&&!introducing)UpdateViewport();}
-        void OnApplicationPause(bool value){if(value){progress?.Save();if(battle!=null&&!paused&&!finished)TogglePause();}}
-        void OnDestroy(){EndBattleIntro();arena?.CloseShowcase();arena?.Dispose();if(homeGradient!=null)Destroy(homeGradient);}
+        void OnApplicationPause(bool value){if(value){progress?.Save();if(battle!=null&&!paused&&!finished&&!battle.Friendly)TogglePause();}}
+        void OnDestroy(){CloseLan();EndBattleIntro();arena?.CloseShowcase();arena?.Dispose();if(homeGradient!=null)Destroy(homeGradient);}
         void CreateAudio()
         {
             sfx=gameObject.AddComponent<AudioSource>();sfx.playOnAwake=false;music=gameObject.AddComponent<AudioSource>();music.playOnAwake=false;
