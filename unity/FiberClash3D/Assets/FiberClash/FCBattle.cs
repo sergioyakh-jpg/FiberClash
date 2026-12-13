@@ -40,13 +40,13 @@ namespace FiberClash.Native
         public readonly int[] Crowns={0,0};
         public float Remaining=180,Elapsed;
         public int Winner=-2;
-        public bool Overtime,Campaign;
+        public bool Overtime,Campaign; public readonly bool Friendly;
         float botClock=1.5f;int nextId=1;readonly string[] lastPlayed=new string[2];
-        public Battle(Catalog catalog,Progress progress,bool campaign,int seed)
+        public Battle(Catalog catalog,Progress progress,bool campaign,int seed,string[] hostDeck=null,string[] guestDeck=null)
         {
-            this.catalog=catalog;this.progress=progress;Campaign=campaign;random=new System.Random(seed);
-            deck[0]=progress.Data.deck.ToArray();
-            deck[1]=new[]{"BRUCE","UZK_CREW","SHOVEL_KNIGHT","ARCHER_LASER","SUMITOMO_WELDER","OTDR_PULSE","DEAD_END_CLOSURE","BOSCH_HAMMER"};
+            this.catalog=catalog;this.progress=progress;Campaign=campaign;Friendly=hostDeck!=null&&guestDeck!=null;random=new System.Random(seed);
+            deck[0]=Friendly?hostDeck:progress.Data.deck.ToArray();
+            deck[1]=Friendly?guestDeck:new[]{"BRUCE","UZK_CREW","SHOVEL_KNIGHT","ARCHER_LASER","SUMITOMO_WELDER","OTDR_PULSE","DEAD_END_CLOSURE","BOSCH_HAMMER"};
             for(int t=0;t<2;t++){
                 for(int i=0;i<4;i++)Hand[t][i]=deck[t][i];for(int i=4;i<deck[t].Length;i++)cycle[t].Enqueue(deck[t][i]);
                 float y=t==0?22.4f:7.6f,king=t==0?26.4f:3.6f;
@@ -71,7 +71,7 @@ namespace FiberClash.Native
         public bool Deploy(int team,int slot,Vector2 point)
         {
             if(!CanDeploy(team,slot,point))return false;
-            string id=Hand[team][slot];var c=catalog.ById[id];var own=team==0?progress.Get(id):null;int level=own!=null?own.level:1+(Campaign?Mathf.Min(5,progress.Data.mission/3):0);
+            string id=Hand[team][slot];var c=catalog.ById[id];var own=!Friendly&&team==0?progress.Get(id):null;int level=Friendly?11:own!=null?own.level:1+(Campaign?Mathf.Min(5,progress.Data.mission/3):0);
             if(!c.Spell&&Actors.Count(a=>!a.dead&&!a.Tower)>145)return false;
             Energy[team]-=c.costDbm;cycle[team].Enqueue(id);Hand[team][slot]=cycle[team].Dequeue();
             if(c.Spell)Cast(c,team,point,level);else Spawn(c,team,point,level,own);if(id!="MIRROR_PATCH")lastPlayed[team]=id;
@@ -230,7 +230,7 @@ namespace FiberClash.Native
         {
             if(Winner!=-2)return;Elapsed+=dt;Remaining-=dt;
             for(int i=0;i<2;i++)Energy[i]=Mathf.Min(10,Energy[i]+dt*(Overtime||Remaining<60 ? .72f:.36f));
-            Bot(dt);
+            if(!Friendly)Bot(dt);
             foreach(var a in Actors.ToArray()){
                 if(a.dead)continue;a.previous=a.pos;a.haste=Mathf.Max(0,a.haste-dt);a.slow=Mathf.Max(0,a.slow-dt);a.curse=Mathf.Max(0,a.curse-dt);a.attackPulse=Mathf.Max(0,a.attackPulse-dt);a.hitPulse=Mathf.Max(0,a.hitPulse-dt);
                 if(!a.Tower&&a.card.dbmBoostFactor>0)Energy[a.team]=Mathf.Min(10,Energy[a.team]+a.card.dbmBoostFactor*dt);
