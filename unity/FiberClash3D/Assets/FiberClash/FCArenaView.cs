@@ -17,6 +17,8 @@ namespace FiberClash.Native
         readonly Transform units,fx;
         readonly Dictionary<int,ActorView> views=new Dictionary<int,ActorView>();
         readonly Dictionary<FieldEffect,GameObject> effects=new Dictionary<FieldEffect,GameObject>();
+        sealed class Debris {public GameObject obj;public Vector3 velocity;public float remaining;}
+        readonly List<Debris> debris=new List<Debris>();
         readonly Dictionary<string,Material> materials=new Dictionary<string,Material>();
         readonly Dictionary<string,GameObject> models=new Dictionary<string,GameObject>();
         readonly Dictionary<string,AnimationClip[]> clips=new Dictionary<string,AnimationClip[]>();
@@ -288,7 +290,15 @@ namespace FiberClash.Native
         void Drop(ActorView v){v.rig?.Dispose();v.second?.Dispose();v.dog?.Dispose();Object.Destroy(v.root.gameObject);}
         public void Clear()
         {
-            foreach(var v in views.Values)Drop(v);views.Clear();foreach(var o in effects.Values)Object.Destroy(o);effects.Clear();HidePreview();
+            foreach(var v in views.Values)Drop(v);views.Clear();foreach(var o in effects.Values)Object.Destroy(o);effects.Clear();foreach(var d in debris)Object.Destroy(d.obj);debris.Clear();HidePreview();
+        }
+        void Burst(Vector2 point,Color color,int count)
+        {
+            for(int i=0;i<count&&debris.Count<96;i++){
+                var o=Box(fx,color,0,0,0,.10f,.10f,.10f,.25f,.6f);o.transform.position=World(point,.45f);o.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
+                var angle=UnityEngine.Random.Range(0f,Mathf.PI*2);float speed=UnityEngine.Random.Range(1.2f,3.8f);
+                debris.Add(new Debris{obj=o,velocity=new Vector3(Mathf.Cos(angle)*speed,UnityEngine.Random.Range(2f,4.2f),Mathf.Sin(angle)*speed),remaining=UnityEngine.Random.Range(.35f,.80f)});
+            }
         }
         public void Sync(Battle battle,float dt)
         {
@@ -331,17 +341,22 @@ namespace FiberClash.Native
                     if(e.kind=="laser"||e.kind=="weld"){
                         o=new GameObject("Energy beam");o.transform.SetParent(fx);var line=o.AddComponent<LineRenderer>();line.positionCount=2;line.startWidth=.09f;line.endWidth=.035f;line.sharedMaterial=Mat(color,0,2);line.numCapVertices=2;
                         line.SetPosition(0,World(e.source!=null?e.source.pos:e.point,.9f));line.SetPosition(1,World(e.target!=null?e.target.pos:e.point,.6f));
-                    }else{
+                    }else if(e.kind=="pinkDeath"){
                         o=Sphere(fx,color,0,0,0,.1f,.1f,.1f,1.2f);o.transform.position=World(e.point,.18f);
                         o.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
+                    }else{
+                        o=new GameObject("Area pulse");o.transform.SetParent(fx);var ring=o.AddComponent<LineRenderer>();
+                        ring.loop=true;ring.positionCount=36;ring.startWidth=ring.endWidth=.10f;ring.sharedMaterial=Mat(color,0,2);ring.shadowCastingMode=ShadowCastingMode.Off;
                     }
+                    if(e.kind=="death"||e.kind=="impact"||e.kind=="hit"||e.kind=="weld")Burst(e.point,e.kind=="death"?stone:color,e.kind=="death"?8:4);
                     effects.Add(e,o);
                 }
                 var line2=o.GetComponent<LineRenderer>();float t=Mathf.Clamp01(e.age/e.duration);
-                if(line2!=null){line2.widthMultiplier=Mathf.Max(.05f,1-t);}
+                if(line2!=null){line2.widthMultiplier=Mathf.Max(.08f,1-t);if(line2.loop){float r=Mathf.Max(.05f,e.radius*Mathf.Lerp(.30f,1,t));for(int k=0;k<line2.positionCount;k++){float a=k*Mathf.PI*2/line2.positionCount;line2.SetPosition(k,World(e.point+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*r,.18f));}}}
                 else {float s=Mathf.Max(.12f,e.radius*2*Mathf.Sin(Mathf.PI*Mathf.Clamp(t,.04f,.98f)));o.transform.position=World(e.point,.18f);o.transform.localScale=new Vector3(s,e.kind=="pinkDeath"?s*.55f:.12f,s);}
             }
             foreach(var e in effects.Keys.ToArray())if(!active.Contains(e)){Object.Destroy(effects[e]);effects.Remove(e);}
+            for(int i=debris.Count-1;i>=0;i--){var d=debris[i];d.remaining-=dt;if(d.remaining<=0){Object.Destroy(d.obj);debris.RemoveAt(i);continue;}d.velocity+=Vector3.down*9.81f*dt;var p=d.obj.transform.position+d.velocity*dt;if(p.y<.10f){p.y=.10f;d.velocity.y=Mathf.Abs(d.velocity.y)*.28f;d.velocity.x*=.65f;d.velocity.z*=.65f;}d.obj.transform.position=p;d.obj.transform.Rotate(new Vector3(140,90,120)*dt);}
         }
         public void Dispose()
         {
