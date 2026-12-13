@@ -69,7 +69,7 @@ namespace FiberClash.Native
             var template=Resources.Load<Material>("FiberClash/BaseLit");m=template!=null?new Material(template):new Material(shader);m.color=c;if(m.HasProperty("_BaseColor"))m.SetColor("_BaseColor",c);
             if(m.HasProperty("_Metallic"))m.SetFloat("_Metallic",metallic);
             if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.27f);
-            if(emission>0){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",c*emission);}
+            if(emission>0){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",c*emission);}else{m.DisableKeyword("_EMISSION");m.SetColor("_EmissionColor",Color.black);}
             materials.Add(key,m);return m;
         }
         GameObject Shape(Transform p,PrimitiveType type,Color c,Vector3 pos,Vector3 size,float metal=0,float emission=0)
@@ -137,7 +137,7 @@ namespace FiberClash.Native
             public Transform[] legs,arms,wheels,rotors;
             public RigMotion rig,second,dog;
             public float movePhase,deathAge,seat;
-            public Vector3 last;
+            public Vector3 last;public Quaternion turretRest;
             public Fighter actor;
             public string kind;
             public Renderer[] renderers;
@@ -285,7 +285,7 @@ namespace FiberClash.Native
                 var ring=Cylinder(v.root,a.skin=="GOLD"?gold:a.skin=="VOID"?new Color(.7f,.25f,1):c,0,.075f,0,.72f,.025f,.72f);
                 ring.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
             }
-            v.last=v.root.position;v.renderers=v.root.GetComponentsInChildren<Renderer>(true);return v;
+            v.last=v.root.position;if(v.turret!=null)v.turretRest=v.turret.localRotation;v.renderers=v.root.GetComponentsInChildren<Renderer>(true);return v;
         }
         void Drop(ActorView v){v.rig?.Dispose();v.second?.Dispose();v.dog?.Dispose();Object.Destroy(v.root.gameObject);}
         public void Clear()
@@ -326,7 +326,7 @@ namespace FiberClash.Native
                 if(v.rotors!=null)foreach(var rotor in v.rotors)rotor.Rotate(Vector3.up,dt*2000,Space.Self);
                 if(v.turret!=null){
                     if(a.Building&&a.heading.sqrMagnitude>.001f)v.turret.rotation=Quaternion.Slerp(v.turret.rotation,Quaternion.LookRotation(new Vector3(a.heading.x,0,-a.heading.y))*Quaternion.Euler(attack?-9:0,0,0),1-Mathf.Exp(-dt*15));
-                    else if(v.kind=="vehicle"&&v.turret.name=="boom")v.turret.localRotation=Quaternion.Euler(attack?-14:0,0,0);
+                    else if(v.kind=="vehicle")v.turret.localRotation=v.turretRest*Quaternion.Euler(attack?-14:0,0,0);
                 }
             }
             foreach(var id in views.Keys.ToArray())if(!live.Contains(id)){
