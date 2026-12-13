@@ -46,6 +46,8 @@ namespace FiberClash.Native
                 models[k]=Resources.Load<GameObject>("FiberClash/Models/"+k);
                 clips[k]=Resources.LoadAll<AnimationClip>("FiberClash/Models/"+k);
             }
+            var customBruce=Resources.Load<GameObject>("FiberClash/Models/bruce_custom");
+            if(customBruce!=null){models["dog"]=customBruce;clips["dog"]=Resources.LoadAll<AnimationClip>("FiberClash/Models/bruce_custom");}
             BuildBoard();
             QualitySettings.antiAliasing=4;
         }
@@ -188,10 +190,10 @@ namespace FiberClash.Native
             readonly GameObject model;readonly Dictionary<string,AnimationClip> clips;
             readonly Animation legacy;readonly Animator animator;
             PlayableGraph graph;AnimationMixerPlayable mixer;AnimationClipPlayable current,old;
-            string state="";float fade; bool restart;
+            string state="";float fade; bool restart; float proceduralTime; Vector3 restPosition,restScale; Quaternion restRotation;
             public RigMotion(GameObject model,AnimationClip[] source)
             {
-                this.model=model;clips=new Dictionary<string,AnimationClip>(StringComparer.OrdinalIgnoreCase);
+                this.model=model;restPosition=model.transform.localPosition;restRotation=model.transform.localRotation;restScale=model.transform.localScale;clips=new Dictionary<string,AnimationClip>(StringComparer.OrdinalIgnoreCase);
                 foreach(var c in source)if(c!=null&&!clips.ContainsKey(c.name))clips.Add(c.name,c);
                 legacy=model.GetComponentInChildren<Animation>();
                 if(legacy!=null)foreach(var c in clips.Values)if(c.legacy&&legacy.GetClip(c.name)==null)legacy.AddClip(c,c.name);
@@ -203,6 +205,17 @@ namespace FiberClash.Native
             public bool Has(string n)=>clips.ContainsKey(n)||(legacy!=null&&legacy.GetClip(n)!=null);
             public void Tick(string want,float speed,float dt)
             {
+                if(clips.Count==0&&legacy==null){
+                    if(restart||state!=want){proceduralTime=0;restart=false;state=want;}
+                    proceduralTime+=Mathf.Max(0,speed)*dt;
+                    bool run=want=="run"||want=="walk";bool bite=want=="eat"||want.Contains("attack");
+                    float phase=proceduralTime*(run?15f:4f);
+                    float bob=run?Mathf.Abs(Mathf.Sin(phase))*.065f:Mathf.Sin(phase)*.012f;
+                    float lunge=bite?Mathf.Sin(Mathf.PI*Mathf.Clamp01(proceduralTime*3f)):0;
+                    model.transform.localPosition=restPosition+new Vector3(0,bob,lunge*.08f);
+                    model.transform.localRotation=restRotation*Quaternion.Euler(want=="die"?Mathf.Min(85,proceduralTime*180):run?Mathf.Sin(phase)*5:-lunge*12,0,run?Mathf.Cos(phase)*3:0);
+                    model.transform.localScale=restScale;return;
+                }
                 if(!Has(want))want=Has("idle")?"idle":clips.Keys.FirstOrDefault();
                 if(string.IsNullOrEmpty(want))return;
                 bool loop=want=="idle"||want=="walk"||want=="run"||want=="sprint"||want=="static";
