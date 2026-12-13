@@ -51,6 +51,36 @@ namespace FiberClash.Native
             BuildBoard();
             QualitySettings.antiAliasing=4;
         }
+        GameObject showcaseRoot; Transform showcaseTurn; RigMotion showcaseRig; Camera showcaseCamera; RenderTexture showcaseTexture; float showcaseAge;
+        public RenderTexture OpenShowcase(string id)
+        {
+            CloseShowcase();
+            string key=id=="BRUCE"||id=="VADIK_THUNDER_RIDER"?"dog":id.Contains("PANDA")?"hatchback":id=="ROMA_DEATH_SPLICER"?"foreman":"technician";
+            if(!models.TryGetValue(key,out var prefab)||prefab==null)return null;
+            showcaseRoot=new GameObject("Hero showroom");showcaseRoot.transform.SetParent(Root.transform,false);showcaseRoot.transform.localPosition=new Vector3(0,0,500);
+            showcaseTurn=Pivot(showcaseRoot.transform,"Turntable",new Vector3(0,.35f,0));
+            Cylinder(showcaseRoot.transform,new Color(.19f,.12f,.34f),0,.12f,0,2.7f,.24f,2.7f,.4f);
+            Cylinder(showcaseRoot.transform,gold,0,.26f,0,2.45f,.055f,2.45f,.65f);
+            Cylinder(showcaseRoot.transform,new Color(.20f,.24f,.45f),0,.30f,0,2.35f,.07f,2.35f,.2f);
+            showcaseRig=Rig(showcaseTurn,key,key=="dog"?1.5f:2.1f,Vector3.zero);
+            if(showcaseRig==null){CloseShowcase();return null;}
+            var c=new GameObject("Showroom camera");c.transform.SetParent(showcaseRoot.transform,false);showcaseCamera=c.AddComponent<Camera>();showcaseCamera.transform.localPosition=new Vector3(0,2.0f,-6.2f);showcaseCamera.transform.LookAt(showcaseRoot.transform.position+Vector3.up*1.35f);
+            showcaseCamera.orthographic=true;showcaseCamera.orthographicSize=1.8f;showcaseCamera.nearClipPlane=.1f;showcaseCamera.farClipPlane=18;showcaseCamera.clearFlags=CameraClearFlags.SolidColor;showcaseCamera.backgroundColor=new Color(.13f,.065f,.29f);showcaseCamera.allowHDR=false;showcaseCamera.allowMSAA=false;
+            showcaseTexture=new RenderTexture(640,640,24,RenderTextureFormat.ARGB32);showcaseTexture.name="Fiber Clash showroom";showcaseTexture.Create();showcaseCamera.targetTexture=showcaseTexture;showcaseCamera.aspect=1;
+            var fill=new GameObject("Showroom purple light");fill.transform.SetParent(showcaseRoot.transform,false);fill.transform.localPosition=new Vector3(-2,3,-2);var l=fill.AddComponent<Light>();l.type=LightType.Point;l.color=new Color(.65f,.35f,1);l.range=7;l.intensity=2;
+            showcaseAge=0;return showcaseTexture;
+        }
+        public void TickShowcase(float dt)
+        {
+            if(showcaseTurn==null)return;showcaseAge+=dt;showcaseTurn.localRotation=Quaternion.Euler(0,180+Mathf.Sin(showcaseAge*.6f)*22,0);showcaseRig?.Tick("idle",1,dt);
+        }
+        public void CloseShowcase()
+        {
+            if(showcaseCamera!=null){showcaseCamera.enabled=false;showcaseCamera.targetTexture=null;showcaseCamera=null;}
+            showcaseRig?.Dispose();showcaseRig=null;showcaseTurn=null;
+            if(showcaseRoot!=null){showcaseRoot.SetActive(false);Object.Destroy(showcaseRoot);showcaseRoot=null;}
+            if(showcaseTexture!=null){showcaseTexture.Release();Object.Destroy(showcaseTexture);showcaseTexture=null;}
+        }
         public Color Team(int team)=>team==0?blue:red;
         public static Vector3 World(Vector2 point,float elevation=0)=>new Vector3(point.x-9,elevation,15-point.y);
         public Vector2 BoardPoint(Vector2 screen)
@@ -436,7 +466,7 @@ namespace FiberClash.Native
         }
         public void Dispose()
         {
-            Clear();Object.Destroy(previewMaterial);foreach(var m in materials.Values)Object.Destroy(m);Object.Destroy(Root);
+            CloseShowcase();Clear();Object.Destroy(previewMaterial);foreach(var m in materials.Values)Object.Destroy(m);Object.Destroy(Root);
         }
     }
 }
