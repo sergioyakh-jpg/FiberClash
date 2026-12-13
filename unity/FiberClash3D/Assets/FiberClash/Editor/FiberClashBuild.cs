@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
+using UnityEditor.Build;
 using UnityEngine;
 
 namespace FiberClash.Native.Editor
@@ -18,6 +19,12 @@ namespace FiberClash.Native.Editor
             t.maxTextureSize=assetPath.Contains("/HeroCards/")?1024:512;
             t.textureCompression=TextureImporterCompression.Compressed;
         }
+    }
+
+    public sealed class FiberClashShaderPrebuild : IPreprocessBuildWithReport
+    {
+        public int callbackOrder => -1000;
+        public void OnPreprocessBuild(BuildReport report) { FiberClashBuild.EnsureMaterial(); }
     }
 
     public static class FiberClashBuild
@@ -63,14 +70,23 @@ namespace FiberClash.Native.Editor
             }
             Debug.Log("FiberClash validation passed: 127 cards, all deployment paths, complete simulated match. Device rendering still requires testing.");
         }
-        static void EnsureMaterial()
+        [MenuItem("FiberClash/Prepare Android shaders")]
+        public static void EnsureMaterial()
         {
             const string path="Assets/Resources/FiberClash/BaseLit.mat";
-            if(AssetDatabase.LoadAssetAtPath<Material>(path)!=null)return;
+            var existing=AssetDatabase.LoadAssetAtPath<Material>(path);
             var shader=Shader.Find("Universal Render Pipeline/Lit");
             if(shader==null)throw new InvalidOperationException("URP Lit shader missing; resolve package import errors first.");
-            var material=new Material(shader);material.EnableKeyword("_EMISSION");material.SetColor("_EmissionColor",Color.white*.02f);
-            AssetDatabase.CreateAsset(material,path);AssetDatabase.SaveAssets();
+            var material=existing!=null?existing:new Material(shader);material.shader=shader;material.EnableKeyword("_EMISSION");material.SetColor("_EmissionColor",Color.white*.02f);
+            if(existing==null)AssetDatabase.CreateAsset(material,path);else EditorUtility.SetDirty(material);
+            var graphics=new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset")[0]);
+            var shaders=graphics.FindProperty("m_AlwaysIncludedShaders");
+            foreach(var name in new[]{"Universal Render Pipeline/Lit","Universal Render Pipeline/Unlit","UI/Default"}){
+                var required=Shader.Find(name);if(required==null)continue;bool found=false;
+                for(int i=0;i<shaders.arraySize;i++)if(shaders.GetArrayElementAtIndex(i).objectReferenceValue==required){found=true;break;}
+                if(!found){int i=shaders.arraySize;shaders.InsertArrayElementAtIndex(i);shaders.GetArrayElementAtIndex(i).objectReferenceValue=required;}
+            }
+            graphics.ApplyModifiedPropertiesWithoutUndo();AssetDatabase.SaveAssets();
         }
         static void Require(bool condition,string message){if(!condition)throw new InvalidOperationException("FiberClash validation failed: "+message);}
         [MenuItem("FiberClash/Build Android APK")]
