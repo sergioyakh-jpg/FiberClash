@@ -58,7 +58,6 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.example.audio.SoundEngine
 import com.example.audio.SoundId
 import com.example.model.AppLanguage
@@ -100,7 +99,10 @@ fun GoogleAuthScreen(
     var silentAttempted by remember { mutableStateOf(false) }
 
     suspend fun handleGoogleCredentialSignIn(silentOnly: Boolean) {
-        val webClientId = runCatching { context.getString(R.string.default_web_client_id) }.getOrDefault("")
+        val webClientId = runCatching {
+            val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+            if (resId != 0) context.getString(resId) else ""
+        }.getOrDefault("")
         if (webClientId.isBlank()) {
             if (!silentOnly) {
                 errorMessage = L10n.t(

@@ -9,6 +9,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppLanguage
 import com.example.model.BattleHistoryItem
 import com.example.model.BrigadierId
+import com.example.model.PremiumSkin
+import com.example.model.CardMod
+import com.example.model.BattleEmote
 import com.example.model.CardId
 import com.example.model.CardProgress
 import com.example.model.ChatMessage
@@ -108,9 +111,14 @@ class GameRepository(private val context: Context) {
             obj.put("level", cp.level)
             obj.put("shards", cp.shards)
             obj.put("unlocked", cp.unlocked)
+            obj.put("ownedSkins", JSONArray(cp.ownedSkins.map { it.name }))
+            obj.put("activeSkin", cp.activeSkin?.name ?: "")
+            obj.put("ownedMods", JSONArray(cp.ownedMods.map { it.name }))
+            obj.put("activeMod", cp.activeMod?.name ?: "")
             cardsArr.put(obj)
         }
         root.put("cards", cardsArr)
+        root.put("ownedEmotes", JSONArray(p.ownedEmotes.map { it.name }))
 
         val chestsArr = JSONArray()
         p.chestSlots.forEach { slot ->
@@ -161,6 +169,10 @@ class GameRepository(private val context: Context) {
         return try {
             val root = JSONObject(raw)
             val defaults = PlayerProgress()
+            fun names(obj: JSONObject, key: String): Set<String> {
+                val arr = obj.optJSONArray(key) ?: return emptySet()
+                return (0 until arr.length()).map { arr.optString(it) }.toSet()
+            }
 
             val deck = mutableListOf<CardId>()
             val deckArr = root.optJSONArray("activeDeck")
@@ -196,11 +208,17 @@ class GameRepository(private val context: Context) {
                 for (i in 0 until cardsArr.length()) {
                     val obj = cardsArr.getJSONObject(i)
                     val id = runCatching { CardId.valueOf(obj.getString("id")) }.getOrNull() ?: continue
+                    val skins = PremiumSkin.entries.filter { it.name in names(obj, "ownedSkins") }.toSet()
+                    val mods = CardMod.entries.filter { it.name in names(obj, "ownedMods") }.toSet()
                     cardMap[id] = CardProgress(
                         cardId = id,
                         level = obj.optInt("level", 1).coerceIn(1, 16),
                         shards = obj.optInt("shards", 0).coerceAtLeast(0),
-                        unlocked = obj.optBoolean("unlocked", cardMap[id]?.unlocked ?: false)
+                        unlocked = obj.optBoolean("unlocked", cardMap[id]?.unlocked ?: false),
+                        ownedSkins = skins,
+                        activeSkin = skins.firstOrNull { it.name == obj.optString("activeSkin") },
+                        ownedMods = mods,
+                        activeMod = mods.firstOrNull { it.name == obj.optString("activeMod") }
                     )
                 }
             }
@@ -350,7 +368,8 @@ class GameRepository(private val context: Context) {
                 sfxVolume = root.optDouble("sfxVolume", 1.0).toFloat().coerceIn(0f, 1f),
                 cheatSpeedActive = root.optBoolean("cheatSpeedActive", false),
                 vibrationEnabled = root.optBoolean("vibrationEnabled", true),
-                lastCardRequestTimeLabel = root.optString("lastCardRequestTimeLabel", "")
+                lastCardRequestTimeLabel = root.optString("lastCardRequestTimeLabel", ""),
+                ownedEmotes = BattleEmote.entries.filter { it.price == 0 || it.name in names(root, "ownedEmotes") }.toSet()
             )
         } catch (_: Exception) {
             PlayerProgress()

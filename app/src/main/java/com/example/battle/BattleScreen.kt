@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -88,6 +89,14 @@ import com.example.model.ArenaId
 import com.example.model.BattleMode
 import com.example.model.CardCatalog
 import com.example.model.CardId
+import com.example.model.BattleEmote
+import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import kotlinx.coroutines.delay
 import com.example.model.CardRarity
 import com.example.model.CardType
 import com.example.model.ChaosModifierId
@@ -129,7 +138,13 @@ private data class PhaserAssetReport(
     val animationsRegistered: Int = 0,
     val missingEntities: List<String> = emptyList(),
     val partialEntities: List<String> = emptyList(),
-    val runtimeMissingObserved: List<String> = emptyList()
+    val runtimeMissingObserved: List<String> = emptyList(),
+    val premiumCardArt: Int = 0,
+    val completeRedrawLoaded: Int = 0,
+    val completeRedrawMissing: List<String> = emptyList(),
+    val environmentRedrawn: Boolean = false,
+    val effectsRedrawn: Boolean = false,
+    val renderer: String = "Phaser 3"
 )
 
 @Composable
@@ -261,38 +276,43 @@ fun BattleScreen(
     }
     val dragArenaPos: Offset? = dragRootPos?.let { rootToArena(it) }
 
-    // Push telemetry JSON into Phaser 3 scene at 60 FPS
-    LaunchedEffect(phaserReady, state, activePreviewCardId, dragArenaPos) {
+    // Send at most 30 snapshots per second. Phaser independently draws at display refresh rate.
+    // Backpressure: don't enqueue a new WebView evaluation before the previous one completes.
+    val latestPreview by rememberUpdatedState(activePreviewCardId)
+    val latestDrag by rememberUpdatedState(dragArenaPos)
+    LaunchedEffect(phaserReady, webViewRef, engine, progress) {
         val wv = webViewRef ?: return@LaunchedEffect
         if (!phaserReady) return@LaunchedEffect
-        val dragValid = if (activePreviewCardId != null && dragArenaPos != null) {
-            engine.canPlayerDeployAt(activePreviewCardId, dragArenaPos.x, dragArenaPos.y)
-        } else false
-        val jsonPayload = serializeBattleStateToPhaserJson(
-            state = state,
-            previewCardId = activePreviewCardId,
-            dragArenaPos = dragArenaPos,
-            dragValid = dragValid
-        )
-        val quoted = JSONObject.quote(jsonPayload)
-        wv.evaluateJavascript("window.FiberArena && window.FiberArena.updateState($quoted);", null)
+        var waitingForJs = false
+        var lastSentAt = 0L
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!waitingForJs && now - lastSentAt >= 33L) {
+                val preview = latestPreview
+                val drag = latestDrag
+                val valid = preview != null && drag != null && engine.canPlayerDeployAt(preview, drag.x, drag.y)
+                val jsonPayload = serializeBattleStateToPhaserJson(
+                    state = engine.state.value, previewCardId = preview,
+                    dragArenaPos = drag, dragValid = valid, progress = progress
+                )
+                val quoted = JSONObject.quote(jsonPayload)
+                waitingForJs = true
+                lastSentAt = now
+                wv.evaluateJavascript("window.FiberArena && window.FiberArena.updateState($quoted);") {
+                    waitingForJs = false
+                }
+            }
+            delay(8L)
+        }
     }
 
-    val shakeX = if (state.screenShakeIntensity > 0f) {
-        sin(state.fiberPulsePhase * 90f) * state.screenShakeIntensity * 14f
-    } else 0f
-    val shakeY = if (state.screenShakeIntensity > 0f) {
-        cos(state.fiberPulsePhase * 110f) * state.screenShakeIntensity * 11f
-    } else 0f
+    // Do not move the entire Android UI or its drag coordinates on every explosion.
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0E1428))
-            .graphicsLayer {
-                translationX = shakeX
-                translationY = shakeY
-            }
+            .graphicsLayer { clip = true }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             BattleTopHud(
@@ -441,6 +461,8 @@ fun BattleScreen(
                     }
                 )
 
+                BattleEmoteOverlay(progress, Modifier.align(Alignment.BottomStart).padding(8.dp))
+
                 // Asset Verification / Missing Assets HUD Pill (Top-Right over Arena)
                 val missingCount = assetReport.missingEntities.size + runtimeObservedMissing.size
                 Row(
@@ -468,7 +490,7 @@ fun BattleScreen(
                     )
                     CartoonText(
                         text = if (phaserReady) {
-                            "Phaser3 • ${assetReport.loadedAtlases.size}/10"
+                            "${if (assetReport.renderer.contains("Three")) "3D" else "2D"} • ${assetReport.loadedAtlases.size}"
                         } else {
                             "Loading..."
                         },
@@ -630,6 +652,13 @@ fun BattleScreen(
                 lang = lang,
                 report = assetReport,
                 runtimeMissingObserved = runtimeObservedMissing,
+                onSwitchRenderer = {
+                    val switchTo2D = assetReport.renderer.contains("Three")
+                    phaserReady = false
+                    showDiagnosticsModal = false
+                    val query = if (switchTo2D) "?renderer=2d" else ""
+                    webViewRef?.loadUrl("https://appassets.androidplatform.net/assets/phaser_arena/index.html$query")
+                },
                 onDismiss = { showDiagnosticsModal = false }
             )
         }
@@ -760,6 +789,7 @@ private fun PhaserArenaWebView(
                                     assetPath.endsWith(".html") -> "text/html"
                                     assetPath.endsWith(".js") -> "application/javascript"
                                     assetPath.endsWith(".json") -> "application/json"
+                                    assetPath.endsWith(".svg") -> "image/svg+xml"
                                     assetPath.endsWith(".png") -> "image/png"
                                     assetPath.endsWith(".jpg") || assetPath.endsWith(".jpeg") -> "image/jpeg"
                                     else -> "application/octet-stream"
@@ -825,7 +855,13 @@ private fun parsePhaserReport(jsonStr: String): PhaserAssetReport {
             animationsRegistered = obj.optInt("animationsRegistered", 0),
             missingEntities = arrToList("missingEntities"),
             partialEntities = arrToList("partialEntities"),
-            runtimeMissingObserved = arrToList("runtimeMissingObserved")
+            runtimeMissingObserved = arrToList("runtimeMissingObserved"),
+            premiumCardArt = obj.optInt("premiumCardArt", 0),
+            completeRedrawLoaded = obj.optInt("completeRedrawLoaded", 0),
+            completeRedrawMissing = arrToList("completeRedrawMissing"),
+            environmentRedrawn = obj.optBoolean("environmentRedrawn", false),
+            effectsRedrawn = obj.optBoolean("effectsRedrawn", false),
+            renderer = obj.optString("renderer", "Phaser 3")
         )
     }.getOrDefault(PhaserAssetReport())
 }
@@ -834,7 +870,8 @@ private fun serializeBattleStateToPhaserJson(
     state: BattleState,
     previewCardId: CardId?,
     dragArenaPos: Offset?,
-    dragValid: Boolean
+    dragValid: Boolean,
+    progress: PlayerProgress
 ): String {
     val root = JSONObject()
 
@@ -892,6 +929,7 @@ private fun serializeBattleStateToPhaserJson(
         val obj = JSONObject()
         obj.put("uid", u.uid)
         obj.put("cardId", u.cardId.name)
+        if (u.team == Team.PLAYER) obj.put("premiumSkin", progress.cards[u.cardId]?.activeSkin?.name ?: "")
         obj.put("team", u.team.name)
         obj.put("x", u.x.toDouble())
         obj.put("y", u.y.toDouble())
@@ -899,6 +937,8 @@ private fun serializeBattleStateToPhaserJson(
         obj.put("maxHp", u.maxHp)
         obj.put("jumpProgress", u.jumpProgress.toDouble())
         obj.put("isFlying", u.isFlying)
+        obj.put("isBuilding", u.isBuilding)
+        obj.put("heroWindup", u.heroWindupSec.toDouble())
         obj.put("facingUp", u.facingUp)
         obj.put("hitFlash", u.hitFlashSec.toDouble())
         obj.put("stun", u.stunTimerSec.toDouble())
@@ -906,11 +946,31 @@ private fun serializeBattleStateToPhaserJson(
         obj.put("freeze", u.freezeTimerSec.toDouble())
         obj.put("poison", u.poisonTimerSec.toDouble())
         obj.put("attackRecoil", u.attackRecoilSec.toDouble())
+        obj.put("thinkingState", u.thinkingState.name)
         obj.put("isBoss", u.isBossUnit)
         obj.put("isClone", u.isClone)
         unitsArr.put(obj)
     }
     root.put("units", unitsArr)
+
+    val projArr = JSONArray()
+    state.projectiles.forEach { p ->
+        val obj = JSONObject()
+        obj.put("id", p.id)
+        obj.put("kind", p.kind.name)
+        obj.put("team", p.team.name)
+        obj.put("x", p.x.toDouble())
+        obj.put("y", p.y.toDouble())
+        obj.put("z", p.z.toDouble())
+        obj.put("fromX", p.fromX.toDouble())
+        obj.put("fromY", p.fromY.toDouble())
+        obj.put("targetX", p.targetX.toDouble())
+        obj.put("targetY", p.targetY.toDouble())
+        obj.put("progress", p.progress.toDouble())
+        obj.put("isCrit", p.isCrit)
+        projArr.put(obj)
+    }
+    root.put("projectiles", projArr)
 
     val zonesArr = JSONArray()
     state.spellZones.forEach { z ->
@@ -930,6 +990,7 @@ private fun serializeBattleStateToPhaserJson(
         val obj = JSONObject()
         obj.put("id", v.id)
         obj.put("progress", progress)
+        obj.put("duration", v.durationSec.toDouble())
         when (v) {
             is LaserBeamVfx -> {
                 obj.put("kind", "LASER")
@@ -1105,6 +1166,7 @@ private fun AssetDiagnosticsModal(
     lang: AppLanguage,
     report: PhaserAssetReport,
     runtimeMissingObserved: Set<String>,
+    onSwitchRenderer: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Box(
@@ -1130,7 +1192,7 @@ private fun AssetDiagnosticsModal(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CartoonText(
-                    text = L10n.t(lang, "Phaser 3 Манифест Ассетов", "Manifesto Asset Phaser 3"),
+                    text = L10n.t(lang, "Графический движок", "Motore grafico"),
                     fontSize = 16.sp,
                     color = GoldBright,
                     strokeWidthPx = 4f
@@ -1140,7 +1202,7 @@ private fun AssetDiagnosticsModal(
                 }
             }
             CartoonText(
-                text = "Loaded Atlases (${report.loadedAtlases.size}/10): ${report.loadedAtlases.joinToString(", ")}",
+                text = "${report.renderer}: ${report.loadedAtlases.joinToString(", ")}",
                 fontSize = 11.sp,
                 color = GreenBright,
                 maxLines = 3,
@@ -1152,6 +1214,28 @@ private fun AssetDiagnosticsModal(
                 color = BlueBright,
                 strokeWidthPx = 2.5f
             )
+            if (!report.renderer.contains("Three")) CartoonText(
+                text = L10n.t(lang, "Новый арт", "Nuova grafica") + ": ${report.premiumCardArt}/${CardCatalog.allCards.size} • " +
+                    L10n.t(lang, "Арена", "Arena") + ": " + (if (report.environmentRedrawn) "OK" else "LEGACY") + " • VFX: " +
+                    (if (report.effectsRedrawn) "OK" else "LEGACY"),
+                fontSize = 11.sp,
+                color = if (report.premiumCardArt == CardCatalog.allCards.size && report.environmentRedrawn && report.effectsRedrawn) GreenBright else GoldBright,
+                maxLines = 3,
+                strokeWidthPx = 2.5f
+            )
+            if (report.renderer.contains("Three")) {
+                CartoonText(text = L10n.t(lang, "Тестовый 3D-режим", "Modalità 3D sperimentale"), fontSize = 11.sp, color = GoldBright)
+            }
+            androidx.compose.material3.OutlinedButton(onClick = onSwitchRenderer, modifier = Modifier.fillMaxWidth()) {
+                Text(if (report.renderer.contains("Three")) L10n.t(lang, "Вернуться к 2D", "Torna al 2D") else L10n.t(lang, "Попробовать 3D", "Prova il 3D"))
+            }
+            if (report.completeRedrawMissing.isNotEmpty()) {
+                CartoonText(
+                    text = L10n.t(lang, "Дополнительный арт не установлен", "Grafica aggiuntiva non installata") +
+                        ": ${report.completeRedrawMissing.size}/96",
+                    fontSize = 10.sp, color = GoldBright, strokeWidthPx = 2f
+                )
+            }
             if (report.failedAssets.isNotEmpty()) {
                 CartoonText(
                     text = "Load Failures: ${report.failedAssets.joinToString(", ")}",
@@ -1178,7 +1262,7 @@ private fun AssetDiagnosticsModal(
                 strokeWidthPx = 2f
             )
             CartoonText(
-                text = "Missing 72f x 8dir Sprite Sheets (${report.missingEntities.size}): ${report.missingEntities.joinToString(", ")}",
+                text = "Missing assets (${report.missingEntities.size}): ${report.missingEntities.joinToString(", ")}",
                 fontSize = 10.sp,
                 color = Color(0xFFFCA5A5),
                 maxLines = 8,
@@ -1608,6 +1692,50 @@ private fun MatchResultOverlay(
                 fontSize = 18.sp,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+    }
+}
+
+
+@Composable
+private fun BattleEmoteOverlay(progress: PlayerProgress, modifier: Modifier = Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<BattleEmote?>(null) }
+    var nonce by remember { mutableIntStateOf(0) }
+    var lastSent by remember { mutableStateOf(0L) }
+    val scale = remember { Animatable(0f) }
+    val opacity = remember { Animatable(0f) }
+    LaunchedEffect(nonce) {
+        if (selected == null) return@LaunchedEffect
+        scale.snapTo(.2f); opacity.snapTo(1f)
+        scale.animateTo(1f, spring(dampingRatio=.48f, stiffness=500f))
+        delay(1400)
+        opacity.animateTo(0f,tween(220))
+        selected=null
+    }
+    Column(modifier,horizontalAlignment=Alignment.Start) {
+        selected?.let { emote ->
+            Box(Modifier.graphicsLayer { scaleX=scale.value;scaleY=scale.value;alpha=opacity.value }
+                .background(Color(0xF0172942),RoundedCornerShape(18.dp))
+                .border(2.dp,Color(0xFF76DAFF),RoundedCornerShape(18.dp)).padding(12.dp)) {
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(emote.glyph,fontSize=44.sp)
+                    CartoonText(emote.title(progress.language),fontSize=12.sp,color=Color.White,strokeWidthPx=2f)
+                }
+            }
+        }
+        Box {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xED152A41)).border(1.dp,Color(0xFF76DAFF),CircleShape)
+                .clickable { menu=true },contentAlignment=Alignment.Center){Text("☺",fontSize=25.sp,color=Color.White)}
+            DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                BattleEmote.entries.filter{it.price==0||it in progress.ownedEmotes}.forEach { emote ->
+                    DropdownMenuItem(text={Text(emote.glyph+"  "+emote.title(progress.language))},onClick={
+                        menu=false
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        if(now-lastSent>=1800L){lastSent=now;selected=emote;nonce++}
+                    })
+                }
+            }
         }
     }
 }

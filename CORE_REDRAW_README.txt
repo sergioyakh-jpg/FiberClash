@@ -1,0 +1,1 @@
+FiberClash Core Redraw: 25 newly illustrated core cards, 5 optional atlases (8 visual variants per card). Copy app/ into repository root, keeping the previous premium hero pack. The frame variants are derived from one rendered pose per card, not independently animated 3D models.

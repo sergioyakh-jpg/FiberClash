@@ -1,7 +1,7 @@
 {
   "schemaVersion": "2.0.0",
   "engine": "Phaser 3.80.1",
-  "renderingPipeline": "Pseudo-3D Isometric 2x Supersampled RGBA8888 Atlases",
+  "renderingPipeline": "Storm Art: 125 card-specific visual sources with optional complete expansion, 2.5D frame-independent animation and separate environment and VFX atlases",
   "atlases": [
     {
       "key": "arena_bg",
@@ -80,134 +80,1006 @@
       "jsonPath": "vfx/vfx_atlas.json",
       "frameCount": 48,
       "status": "LOADED"
+    },
+    {
+      "key": "legendary_premium",
+      "type": "atlas",
+      "imagePath": "sprites/legendary_premium.png",
+      "jsonPath": "sprites/legendary_premium.json",
+      "frameCount": 32,
+      "status": "LOADED"
+    },
+    {
+      "key": "portal_duo",
+      "type": "svg-sheet",
+      "imagePath": "sprites/portal_duo.svg",
+      "frameCount": 8,
+      "status": "LOADED"
     }
   ],
   "entities": [
-    { "id": "ARENA_ISOMETRIC_FTTH", "category": "ENVIRONMENT", "atlas": "arena_bg", "status": "LOADED" },
-    { "id": "TOWER_ROE_BLUE", "category": "TOWER", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "TOWER_ARLO_RED", "category": "TOWER", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "SAMURAI_CASTLE", "category": "TOWER", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "URAMAKI_TOWER", "category": "TOWER", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "BRUCE", "category": "TROOP", "atlas": "bruce_atlas", "status": "LOADED" },
-    { "id": "UZK_CREW", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "SUMITOMO_WELDER", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "BOSCH_HAMMER", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "DRONE_MINI", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "DEAD_END_CLOSURE", "category": "BUILDING", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "OTDR_PULSE", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "ATTENUATION_SPELL", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "COIL_192", "category": "TROOP", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "STRIPPER_NINJA", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "GENERATOR_220V", "category": "BUILDING", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "DUCATO_VAN", "category": "TROOP", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "ARCHER_LASER", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "SHOVEL_KNIGHT", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "CABLE_SWARM", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "AIR_DRONES_PACK", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "VALKYRIE_SAW", "category": "TROOP", "atlas": "heroes_extra_atlas", "status": "LOADED" },
-    { "id": "MUSKETEER_OTDR", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "PNEUMATIC_PRINCE", "category": "TROOP", "atlas": "heroes_extra_atlas", "status": "LOADED" },
-    { "id": "FOREMAN_WITCH", "category": "TROOP", "atlas": "heroes_extra_atlas", "status": "LOADED" },
-    { "id": "LASER_DRAGON", "category": "TROOP", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "SHIELD_NIKO", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "SNIPER_VIKTOR", "category": "TROOP", "atlas": "heroes_extra_atlas", "status": "LOADED" },
-    { "id": "EXCAVATOR_GOLEM", "category": "TROOP", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "NAIL_VOLLEY_ARROWS", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "NITROGEN_FREEZE", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "ESPRESSO_RAGE", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "CABLE_DRUM_LOG", "category": "SPELL", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "EPOXY_POISON", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "VACUUM_TORNADO", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "ARC_LIGHTNING", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "TRENCH_GRAVEYARD", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "MEGA_EXCAVATOR", "category": "TROOP", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "SPARKY_GEN", "category": "TROOP", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "FIRECRACKER_FLARE", "category": "TROOP", "atlas": "heroes_extra_atlas", "status": "LOADED" },
-    { "id": "MINER_MOLE", "category": "TROOP", "atlas": "heroes_extra_atlas", "status": "LOADED" },
-    { "id": "INFERNO_LASER_TOWER", "category": "BUILDING", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "BARRACKS_DEPOT", "category": "BUILDING", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "BALLOON_ZEPPELIN", "category": "TROOP", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "ELECTRO_WIZARD_TECH", "category": "TROOP", "atlas": "heroes_extra_atlas", "status": "LOADED" },
-    { "id": "ROCKET_SPLICE", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "CLONE_SPLITTER", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "MIRROR_PATCH", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "BARREL_GOBLINS", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "SNOWBALL_FOAM", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "EARTHQUAKE_TRENCH", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "HEAL_THERMOS", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "ROYAL_DELIVERY_DROP", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "SUSHI_MAKI_IMP", "category": "TROOP", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "WASABI_SAMURAI", "category": "TROOP", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "TEMPURA_KNIGHT", "category": "TROOP", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "NIGIRI_CRAB", "category": "TROOP", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "SOY_BOMBER", "category": "TROOP", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "ONIGIRI_GOLEM", "category": "TROOP", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "MATCHA_SPIRIT", "category": "TROOP", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "FIBER_KATANA", "category": "TROOP", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "GLITCH_SPIRIT", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "SIGNAL_SPIRIT", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "CRIMP_SKELETONS", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "PATCH_SPEAR_GOBLINS", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "FIBER_BATS", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "OPTIC_WALLBREAKERS", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "CABLE_BOMBER", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "DRILL_GOBLINS", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "SPLICE_GUARDS", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "SOLDER_DART_TECH", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "CABLE_GANG", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "MEGA_DRONE_HEAVY", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "ICE_COOLER_GOLEM", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "LASER_PRINCESS", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "FIBER_FISHERMAN", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "GHOST_SPLICER", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "ICE_TECH_MAGE", "category": "TROOP", "atlas": "heroes_extra_atlas", "status": "LOADED" },
-    { "id": "THIEF_CABLE", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "ELIXIR_ABSORBER", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "HYDRO_JET_MINER", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "DARK_DUCT_KNIGHT", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "OPTIC_LUMBERJACK", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "TWIN_SPLICERS", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "HUNTER_SHOTGUN", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "TRENCH_ZAPPER_DUO", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "BATTLE_HEALER_MEDIC", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "SKELETON_DRAGONS", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "NIGHT_DRONE_WITCH", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "MOTHER_OPTIC_WITCH", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "GOLDEN_FOREMAN", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "PHEONIX_DRONE", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "MAGIC_ARCHER_LASER", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "MORTAR_PIG_RIDER", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "GIANT_MINION_HORDE", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "BARBARIAN_SQUAD", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "ROYAL_HOGS_QUAD", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "WIZARD_INFERNO_ARC", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "EXECUTIONER_SAW", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "RAM_RIDER_QUAD", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "CANNON_CART_TURBO", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "ROYAL_GIANT_LASER", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "ELITE_BARBS_DUO", "category": "TROOP", "atlas": "extended_troops_atlas", "status": "LOADED" },
-    { "id": "GIANT_SKELETON_BOMB", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "GOBLIN_GIANT_DRONE", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "BOSS_BANDIT_CAPO", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "PEKKA_EXCAVATOR", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "LAVA_HOUND_ZEPPELIN", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "ROYAL_RECRUITS_WALL", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "ELECTRO_GIANT_TESLA", "category": "TROOP", "atlas": "extended_heavy_atlas", "status": "LOADED" },
-    { "id": "THREE_MUSKETEERS_OTDR", "category": "TROOP", "atlas": "technicians_atlas", "status": "LOADED" },
-    { "id": "CANNON_TURRET", "category": "BUILDING", "atlas": "extended_buildings_atlas", "status": "LOADED" },
-    { "id": "MORTAR_TRENCH", "category": "BUILDING", "atlas": "extended_buildings_atlas", "status": "LOADED" },
-    { "id": "BOMB_TOWER_BUNKER", "category": "BUILDING", "atlas": "extended_buildings_atlas", "status": "LOADED" },
-    { "id": "TOMBSTONE_MANHOLE", "category": "BUILDING", "atlas": "extended_buildings_atlas", "status": "LOADED" },
-    { "id": "GOBLIN_CAGE_CONTAINER", "category": "BUILDING", "atlas": "extended_buildings_atlas", "status": "LOADED" },
-    { "id": "FURNACE_BOILER", "category": "BUILDING", "atlas": "extended_buildings_atlas", "status": "LOADED" },
-    { "id": "XBOW_OPTIC_TURRET", "category": "BUILDING", "atlas": "extended_buildings_atlas", "status": "LOADED" },
-    { "id": "DRILL_SUBWAY_SPAWNER", "category": "BUILDING", "atlas": "extended_buildings_atlas", "status": "LOADED" },
-    { "id": "URAMAKI_SHRINE_BUILDING", "category": "BUILDING", "atlas": "sushi_atlas", "status": "LOADED" },
-    { "id": "BARBARIAN_BARREL_VAN", "category": "SPELL", "atlas": "structures_vehicles_atlas", "status": "LOADED" },
-    { "id": "ROYAL_SHIELD_DOME", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "VOID_ATTENUATOR", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "GOBLIN_CURSE_BUG", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "THERMAL_SMOKE", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" },
-    { "id": "OPTIC_PRISM", "category": "SPELL", "atlas": "vfx_atlas", "status": "LOADED" }
+    {
+      "id": "ARENA_ISOMETRIC_FTTH",
+      "category": "ENVIRONMENT",
+      "atlas": "arena_bg",
+      "status": "LOADED"
+    },
+    {
+      "id": "TOWER_ROE_BLUE",
+      "category": "TOWER",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "TOWER_ARLO_RED",
+      "category": "TOWER",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SAMURAI_CASTLE",
+      "category": "TOWER",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "URAMAKI_TOWER",
+      "category": "TOWER",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BRUCE",
+      "category": "TROOP",
+      "atlas": "bruce_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "UZK_CREW",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SUMITOMO_WELDER",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BOSCH_HAMMER",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "DRONE_MINI",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "DEAD_END_CLOSURE",
+      "category": "BUILDING",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "OTDR_PULSE",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ATTENUATION_SPELL",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "COIL_192",
+      "category": "TROOP",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "STRIPPER_NINJA",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GENERATOR_220V",
+      "category": "BUILDING",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "DUCATO_VAN",
+      "category": "TROOP",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ARCHER_LASER",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SHOVEL_KNIGHT",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "CABLE_SWARM",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "AIR_DRONES_PACK",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "VALKYRIE_SAW",
+      "category": "TROOP",
+      "atlas": "heroes_extra_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MUSKETEER_OTDR",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "PNEUMATIC_PRINCE",
+      "category": "TROOP",
+      "atlas": "heroes_extra_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "FOREMAN_WITCH",
+      "category": "TROOP",
+      "atlas": "heroes_extra_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "LASER_DRAGON",
+      "category": "TROOP",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SHIELD_NIKO",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SNIPER_VIKTOR",
+      "category": "TROOP",
+      "atlas": "heroes_extra_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "EXCAVATOR_GOLEM",
+      "category": "TROOP",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "NAIL_VOLLEY_ARROWS",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "NITROGEN_FREEZE",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ESPRESSO_RAGE",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "CABLE_DRUM_LOG",
+      "category": "SPELL",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "EPOXY_POISON",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "VACUUM_TORNADO",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ARC_LIGHTNING",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "TRENCH_GRAVEYARD",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MEGA_EXCAVATOR",
+      "category": "TROOP",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SPARKY_GEN",
+      "category": "TROOP",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "FIRECRACKER_FLARE",
+      "category": "TROOP",
+      "atlas": "heroes_extra_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MINER_MOLE",
+      "category": "TROOP",
+      "atlas": "heroes_extra_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "INFERNO_LASER_TOWER",
+      "category": "BUILDING",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BARRACKS_DEPOT",
+      "category": "BUILDING",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BALLOON_ZEPPELIN",
+      "category": "TROOP",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ELECTRO_WIZARD_TECH",
+      "category": "TROOP",
+      "atlas": "heroes_extra_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ROCKET_SPLICE",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "CLONE_SPLITTER",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MIRROR_PATCH",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BARREL_GOBLINS",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SNOWBALL_FOAM",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "EARTHQUAKE_TRENCH",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "HEAL_THERMOS",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ROYAL_DELIVERY_DROP",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SUSHI_MAKI_IMP",
+      "category": "TROOP",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "WASABI_SAMURAI",
+      "category": "TROOP",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "TEMPURA_KNIGHT",
+      "category": "TROOP",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "NIGIRI_CRAB",
+      "category": "TROOP",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SOY_BOMBER",
+      "category": "TROOP",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ONIGIRI_GOLEM",
+      "category": "TROOP",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MATCHA_SPIRIT",
+      "category": "TROOP",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "FIBER_KATANA",
+      "category": "TROOP",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GLITCH_SPIRIT",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SIGNAL_SPIRIT",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "CRIMP_SKELETONS",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "PATCH_SPEAR_GOBLINS",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "FIBER_BATS",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "OPTIC_WALLBREAKERS",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "CABLE_BOMBER",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "DRILL_GOBLINS",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SPLICE_GUARDS",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SOLDER_DART_TECH",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "CABLE_GANG",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MEGA_DRONE_HEAVY",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ICE_COOLER_GOLEM",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "LASER_PRINCESS",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "FIBER_FISHERMAN",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GHOST_SPLICER",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ICE_TECH_MAGE",
+      "category": "TROOP",
+      "atlas": "heroes_extra_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "THIEF_CABLE",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ELIXIR_ABSORBER",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "HYDRO_JET_MINER",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "DARK_DUCT_KNIGHT",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "OPTIC_LUMBERJACK",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "TWIN_SPLICERS",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "HUNTER_SHOTGUN",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "TRENCH_ZAPPER_DUO",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BATTLE_HEALER_MEDIC",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "SKELETON_DRAGONS",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "NIGHT_DRONE_WITCH",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MOTHER_OPTIC_WITCH",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GOLDEN_FOREMAN",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "PHEONIX_DRONE",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MAGIC_ARCHER_LASER",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MORTAR_PIG_RIDER",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GIANT_MINION_HORDE",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BARBARIAN_SQUAD",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ROYAL_HOGS_QUAD",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "WIZARD_INFERNO_ARC",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "EXECUTIONER_SAW",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "RAM_RIDER_QUAD",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "CANNON_CART_TURBO",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ROYAL_GIANT_LASER",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ELITE_BARBS_DUO",
+      "category": "TROOP",
+      "atlas": "extended_troops_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GIANT_SKELETON_BOMB",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GOBLIN_GIANT_DRONE",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BOSS_BANDIT_CAPO",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "PEKKA_EXCAVATOR",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "LAVA_HOUND_ZEPPELIN",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ROYAL_RECRUITS_WALL",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ELECTRO_GIANT_TESLA",
+      "category": "TROOP",
+      "atlas": "extended_heavy_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "THREE_MUSKETEERS_OTDR",
+      "category": "TROOP",
+      "atlas": "technicians_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "CANNON_TURRET",
+      "category": "BUILDING",
+      "atlas": "extended_buildings_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "MORTAR_TRENCH",
+      "category": "BUILDING",
+      "atlas": "extended_buildings_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BOMB_TOWER_BUNKER",
+      "category": "BUILDING",
+      "atlas": "extended_buildings_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "TOMBSTONE_MANHOLE",
+      "category": "BUILDING",
+      "atlas": "extended_buildings_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GOBLIN_CAGE_CONTAINER",
+      "category": "BUILDING",
+      "atlas": "extended_buildings_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "FURNACE_BOILER",
+      "category": "BUILDING",
+      "atlas": "extended_buildings_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "XBOW_OPTIC_TURRET",
+      "category": "BUILDING",
+      "atlas": "extended_buildings_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "DRILL_SUBWAY_SPAWNER",
+      "category": "BUILDING",
+      "atlas": "extended_buildings_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "URAMAKI_SHRINE_BUILDING",
+      "category": "BUILDING",
+      "atlas": "sushi_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "BARBARIAN_BARREL_VAN",
+      "category": "SPELL",
+      "atlas": "structures_vehicles_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "ROYAL_SHIELD_DOME",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "VOID_ATTENUATOR",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "GOBLIN_CURSE_BUG",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "THERMAL_SMOKE",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "OPTIC_PRISM",
+      "category": "SPELL",
+      "atlas": "vfx_atlas",
+      "status": "LOADED"
+    },
+    {
+      "id": "VADIK_THUNDER_RIDER",
+      "category": "TROOP",
+      "atlas": "legendary_premium",
+      "status": "LOADED",
+      "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
+    },
+    {
+      "id": "ROMA_DEATH_SPLICER",
+      "category": "TROOP",
+      "atlas": "legendary_premium",
+      "status": "LOADED",
+      "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
+    },
+    {
+      "id": "VADIK_CRIMSON_PANDA",
+      "category": "TROOP",
+      "atlas": "legendary_premium",
+      "status": "LOADED",
+      "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
+    },
+    {
+      "id": "LESHA_PINK_PHANTOM",
+      "category": "TROOP",
+      "atlas": "legendary_premium",
+      "status": "LOADED",
+      "note": "Premium sprite atlas in repository; runtime fallback if unavailable"
+    },
+    {
+      "id": "RICK_MORTY",
+      "category": "TROOP",
+      "atlas": "portal_duo",
+      "status": "LOADED",
+      "note": "Eight vector pose frames, portal attacks and Bruce summons"
+    }
+  ],
+  "optionalAtlases": [
+    {
+      "key": "core_redraw_0",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_0.png",
+      "jsonPath": "sprites/core_redraw_0.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "core_redraw_1",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_1.png",
+      "jsonPath": "sprites/core_redraw_1.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "core_redraw_2",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_2.png",
+      "jsonPath": "sprites/core_redraw_2.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "core_redraw_3",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_3.png",
+      "jsonPath": "sprites/core_redraw_3.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "core_redraw_4",
+      "type": "atlas",
+      "imagePath": "sprites/core_redraw_4.png",
+      "jsonPath": "sprites/core_redraw_4.json",
+      "frameCount": 40,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_0",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_0.png",
+      "jsonPath": "sprites/complete_redraw_0.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_1",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_1.png",
+      "jsonPath": "sprites/complete_redraw_1.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_2",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_2.png",
+      "jsonPath": "sprites/complete_redraw_2.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_3",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_3.png",
+      "jsonPath": "sprites/complete_redraw_3.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_4",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_4.png",
+      "jsonPath": "sprites/complete_redraw_4.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_5",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_5.png",
+      "jsonPath": "sprites/complete_redraw_5.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_6",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_6.png",
+      "jsonPath": "sprites/complete_redraw_6.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_7",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_7.png",
+      "jsonPath": "sprites/complete_redraw_7.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_8",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_8.png",
+      "jsonPath": "sprites/complete_redraw_8.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_9",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_9.png",
+      "jsonPath": "sprites/complete_redraw_9.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_10",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_10.png",
+      "jsonPath": "sprites/complete_redraw_10.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_11",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_11.png",
+      "jsonPath": "sprites/complete_redraw_11.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_12",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_12.png",
+      "jsonPath": "sprites/complete_redraw_12.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_13",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_13.png",
+      "jsonPath": "sprites/complete_redraw_13.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_14",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_14.png",
+      "jsonPath": "sprites/complete_redraw_14.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "complete_redraw_15",
+      "type": "atlas",
+      "imagePath": "sprites/complete_redraw_15.png",
+      "jsonPath": "sprites/complete_redraw_15.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "environment_complete",
+      "type": "atlas",
+      "imagePath": "sprites/environment_complete.png",
+      "jsonPath": "sprites/environment_complete.json",
+      "frameCount": 16,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "vfx_complete",
+      "type": "atlas",
+      "imagePath": "vfx/vfx_complete.png",
+      "jsonPath": "vfx/vfx_complete.json",
+      "frameCount": 48,
+      "status": "OPTIONAL"
+    },
+    {
+      "key": "arena_complete",
+      "type": "image",
+      "path": "env/arena_complete.jpg",
+      "status": "OPTIONAL"
+    }
   ]
 }

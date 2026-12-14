@@ -39,8 +39,15 @@ fun CardArtworkCanvas(
     cardId: CardId,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawCardArt(cardId)
+    val context = LocalContext.current
+    val portrait = produceState<ImageBitmap?>(initialValue = null, cardId) {
+        value = null
+        value = withContext(Dispatchers.IO) { NextGenCardArt.load(context, cardId) }
+    }.value
+    if (portrait != null) {
+        Image(bitmap = portrait, contentDescription = null, modifier = modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    } else {
+        Canvas(modifier = modifier.fillMaxSize()) { drawCardArt(cardId) }
     }
 }
 
@@ -48,6 +55,10 @@ fun DrawScope.drawCardArt(cardId: CardId) {
     val w = size.width
     val h = size.height
     when (cardId) {
+        CardId.VADIK_THUNDER_RIDER -> drawBruceArt(w, h)
+        CardId.ROMA_DEATH_SPLICER -> drawSumitomoWelderArt(w, h)
+        CardId.VADIK_CRIMSON_PANDA -> drawDucatoArt(w, h)
+        CardId.LESHA_PINK_PHANTOM -> drawSniperViktorArt(w, h)
         CardId.BRUCE -> drawBruceArt(w, h)
         CardId.UZK_CREW -> drawUzkCrewArt(w, h)
         CardId.SUMITOMO_WELDER -> drawSumitomoWelderArt(w, h)

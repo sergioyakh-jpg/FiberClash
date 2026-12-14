@@ -153,7 +153,12 @@ enum class CardId {
     VOID_ATTENUATOR,
     GOBLIN_CURSE_BUG,
     THERMAL_SMOKE,
-    OPTIC_PRISM
+    OPTIC_PRISM,
+    VADIK_THUNDER_RIDER,
+    ROMA_DEATH_SPLICER,
+    VADIK_CRIMSON_PANDA,
+    LESHA_PINK_PHANTOM,
+    RICK_MORTY
 }
 
 data class CardDefinition(
@@ -1326,7 +1331,13 @@ object CardCatalog {
             descriptionIt = "Pallet da 500 kg scaricato dall'alto: schiaccia i nemici e schiera un Palista!",
             isBiological = false
         )
-    ) + ExtendedCardCatalog.cards
+    ) + ExtendedCardCatalog.cards + listOf(
+        CardDefinition(id = CardId.VADIK_THUNDER_RIDER, name = "Вадик — Грозовой всадник", nameIt = "Vadik — Cavaliere del Tuono", shortName = "Thunder Rider", costDbm = 4, rarity = CardRarity.LEGENDARY, type = CardType.TROOP, targetRule = TargetRule.GROUND, baseHp = 620, baseDamage = 130, attackSpeedSec = 0.95f, speedUnitsPerSec = 3.80f, rangeUnits = 1.30f, canJumpTrench = true, chargeMultiplier = 1.8f, stunDurationSec = 0.45f, roleTag = "Thunder Rider", description = "Брюс несёт Вадика в бой. Прыжок через траншею, усиленный первый удар.", descriptionIt = "Vadik cavalca Bruce, salta lo scavo e carica con un primo colpo potente."),
+        CardDefinition(id = CardId.ROMA_DEATH_SPLICER, name = "Рома — Повелитель дуги", nameIt = "Roma — Maestro dell'Arco", shortName = "Death Splicer", costDbm = 5, rarity = CardRarity.LEGENDARY, type = CardType.TROOP, targetRule = TargetRule.AIR_AND_GROUND, baseHp = 510, baseDamage = 330, attackSpeedSec = 3.00f, speedUnitsPerSec = 1.65f, rangeUnits = 3.40f, splashRadius = 3.8f, roleTag = "Death Splicer", description = "Останавливается, готовит сварку 1 секунду и уничтожает слабых врагов ударной волной.", descriptionIt = "Si ferma, prepara la giunzione per un secondo e scatena un'onda devastante."),
+        CardDefinition(id = CardId.VADIK_CRIMSON_PANDA, name = "Вадик — Алая Панда", nameIt = "Vadik — Panda Cremisi", shortName = "Crimson Panda", costDbm = 5, rarity = CardRarity.LEGENDARY, type = CardType.TROOP, targetRule = TargetRule.BUILDINGS_ONLY, baseHp = 990, baseDamage = 145, attackSpeedSec = 1.10f, speedUnitsPerSec = 2.70f, rangeUnits = 1.40f, chargeMultiplier = 2.0f, deathSpawnId = CardId.VADIK_THUNDER_RIDER, deathSpawnCount = 1, isBiological = false, roleTag = "Crimson Panda", description = "Красный автомобиль с лестницей таранит здания. После разрушения появляется всадник.", descriptionIt = "La Panda rossa con scala assalta gli edifici; alla distruzione libera il cavaliere."),
+        CardDefinition(id = CardId.LESHA_PINK_PHANTOM, name = "Лёша — Розовый фантом", nameIt = "Lesha — Fantasma Rosa", shortName = "Pink Phantom", costDbm = 4, rarity = CardRarity.LEGENDARY, type = CardType.TROOP, targetRule = TargetRule.AIR_AND_GROUND, baseHp = 370, baseDamage = 104, attackSpeedSec = 0.85f, speedUnitsPerSec = 1.90f, rangeUnits = 5.40f, deathExplosionDamage = 190, deathExplosionRadius = 2.8f, roleTag = "Pink Phantom", description = "Стреляет розовыми импульсами. При гибели выпускает комичное зелёное облако.", descriptionIt = "Spara impulsi rosa e alla sconfitta rilascia una nube verde comica."),
+        CardDefinition(id = CardId.RICK_MORTY, name = "Рик и Морти — Портальный хаос", nameIt = "Rick e Morty — Caos Portale", shortName = "Portal Chaos", costDbm = 7, rarity = CardRarity.LEGENDARY, type = CardType.TROOP, targetRule = TargetRule.AIR_AND_GROUND, baseHp = 820, baseDamage = 205, attackSpeedSec = 1.65f, speedUnitsPerSec = 1.85f, rangeUnits = 4.7f, splashRadius = 1.8f, periodicSpawnId = CardId.BRUCE, periodicSpawnIntervalSec = 9f, deathSpawnId = CardId.BRUCE, deathSpawnCount = 3, roleTag = "Portal Chaos", description = "Дуэт стреляет портальными зарядами по площади. Каждые 9 секунд открывает портал с тремя Брюсами, при гибели призывает ещё троих.", descriptionIt = "Il duo spara cariche ad area. Ogni 9 secondi apre un portale con tre Bruce; alla sconfitta ne evoca altri tre.")
+    )
 
     private val map = allCards.associateBy { it.id }
 
@@ -1643,7 +1654,11 @@ data class CardProgress(
     val cardId: CardId,
     val level: Int,
     val shards: Int,
-    val unlocked: Boolean = true
+    val unlocked: Boolean = true,
+    val ownedSkins: Set<PremiumSkin> = emptySet(),
+    val activeSkin: PremiumSkin? = null,
+    val ownedMods: Set<CardMod> = emptySet(),
+    val activeMod: CardMod? = null
 ) {
     fun requiredShardsForNext(): Int = when {
         !unlocked -> 0
@@ -2170,7 +2185,8 @@ enum class BottomTab(val title: String, val titleIt: String) {
     COLLECTION("Коллекция", "Collezione"),
     BATTLE("Бой", "Battaglia"),
     CLAN("Друзья", "Amici"),
-    TOURNAMENTS("Режимы", "Modalità");
+    TOURNAMENTS("Режимы", "Modalità"),
+    SHOP("Магазин", "Shop");
 
     fun localizedTitle(lang: AppLanguage): String = if (lang == AppLanguage.IT) titleIt else title
 }
@@ -2228,7 +2244,8 @@ data class PlayerProgress(
     val sfxVolume: Float = 1.0f,
     val cheatSpeedActive: Boolean = false,
     val vibrationEnabled: Boolean = true,
-    val lastCardRequestTimeLabel: String = ""
+    val lastCardRequestTimeLabel: String = "",
+    val ownedEmotes: Set<BattleEmote> = BattleEmote.entries.filter { it.price == 0 }.toSet()
 )
 
 fun defaultCardProgress(): Map<CardId, CardProgress> {
@@ -2240,7 +2257,11 @@ fun defaultCardProgress(): Map<CardId, CardProgress> {
         CardId.DRONE_MINI,
         CardId.DEAD_END_CLOSURE,
         CardId.OTDR_PULSE,
-        CardId.ATTENUATION_SPELL
+        CardId.ATTENUATION_SPELL,
+        CardId.VADIK_THUNDER_RIDER,
+        CardId.ROMA_DEATH_SPLICER,
+        CardId.VADIK_CRIMSON_PANDA,
+        CardId.LESHA_PINK_PHANTOM
     )
     return CardId.entries.associateWith { id ->
         CardProgress(cardId = id, level = 1, shards = 0, unlocked = starterUnlocked.contains(id))
